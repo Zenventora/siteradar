@@ -41,3 +41,13 @@ ALTER TABLE "CrawledPage" ADD CONSTRAINT "CrawledPage_audit_workspace_fkey" FORE
 ALTER TABLE "CrawledPage" ADD CONSTRAINT "CrawledPage_site_workspace_fkey" FOREIGN KEY ("siteId", "workspaceId") REFERENCES "Site"("id", "workspaceId") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "AuditIssue" ADD CONSTRAINT "AuditIssue_audit_workspace_fkey" FOREIGN KEY ("auditRunId", "workspaceId") REFERENCES "AuditRun"("id", "workspaceId") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "AuditIssue" ADD CONSTRAINT "AuditIssue_site_workspace_fkey" FOREIGN KEY ("siteId", "workspaceId") REFERENCES "Site"("id", "workspaceId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Keep SiteRadar records isolated from the existing EMenu and other product data.
+-- The app accesses these tables only through its private server-side PostgreSQL connection.
+ALTER TABLE "Workspace" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "WorkspaceMember" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "Site" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "AuditRun" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "CrawledPage" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "AuditIssue" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "Workspace", "WorkspaceMember", "Site", "AuditRun", "CrawledPage", "AuditIssue" FROM anon, authenticated;
