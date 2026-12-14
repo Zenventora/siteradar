@@ -18,7 +18,7 @@ SiteRadar is ZenVentora's website intelligence workspace. It is built as a dedic
 
 ## Local development
 
-Copy `.env.example` to `.env`. Use the existing EMenu Supabase project's PostgreSQL connection for `DATABASE_URL` (SiteRadar tables are isolated from EMenu tables), and the ZenVentora Accounts Supabase URL/publishable key for account verification, then:
+Copy `.env.example` to `.env`. Use the existing EMenu Supabase project's PostgreSQL connection for `DATABASE_URL`, adding `schema=siteradar` to the query string. SiteRadar uses its own isolated PostgreSQL schema and migration history; do not point it at the `public` schema. Use the ZenVentora Accounts Supabase URL/publishable key for account verification, then:
 
 ```sh
 npm install
