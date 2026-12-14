@@ -12,7 +12,7 @@ const PORT = Number(process.env.PORT || 4000)
 const isProd = process.env.NODE_ENV === 'production'
 const COMMON_URL = (process.env.COMMON_SUPABASE_URL || '').replace(/\/$/, '')
 const COMMON_KEY = process.env.COMMON_SUPABASE_PUBLISHABLE_KEY || ''
-const cookieOptions = { httpOnly: true, secure: isProd, sameSite: 'none' as const, path: '/' }
+const cookieOptions = { httpOnly: true, secure: isProd, sameSite: 'lax' as const, path: '/' }
 
 app.set('trust proxy', 1)
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' }, contentSecurityPolicy: false }))
@@ -217,9 +217,11 @@ async function processAuditQueue() {
   if (queueBusy) return
   queueBusy = true
   try {
+    const staleBefore = new Date(Date.now() - 30 * 60 * 1000)
+    await prisma.auditRun.updateMany({ where: { status: 'RUNNING', startedAt: { lt: staleBefore } }, data: { status: 'QUEUED' } })
     const candidates = await prisma.auditRun.findMany({ where: { status: 'QUEUED' }, orderBy: { startedAt: 'asc' }, take: 2 })
     for (const candidate of candidates) {
-      const claimed = await prisma.auditRun.updateMany({ where: { id: candidate.id, status: 'QUEUED' }, data: { status: 'RUNNING' } })
+      const claimed = await prisma.auditRun.updateMany({ where: { id: candidate.id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: new Date() } })
       if (!claimed.count) continue
       const run = await prisma.auditRun.findUnique({ where: { id: candidate.id }, include: { site: true, workspace: true } })
       if (run) {

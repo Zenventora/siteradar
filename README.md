@@ -33,6 +33,7 @@ npm run dev
 - Product sessions are HttpOnly cookies; token verification and refresh happen server-side.
 - Website crawls reject localhost/private IP targets and external-domain redirects, cap page count and response size, and time out slow requests.
 - API routes resolve workspace membership from the verified Accounts user ID; site, audit, issue and page reads/writes are always scoped by workspace ID.
+- Composite database constraints also prevent audit, page and issue rows from linking to a site or audit owned by another workspace.
 - Keep `DATABASE_URL` private to the server. Never expose database credentials or service-role secrets to the browser.
 - Production requires a dedicated PostgreSQL database, secret environment variables, and a durable background worker/queue before high-volume scheduled crawling is enabled.
 

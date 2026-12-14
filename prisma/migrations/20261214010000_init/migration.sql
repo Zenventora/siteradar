@@ -32,3 +32,12 @@ ALTER TABLE "CrawledPage" ADD CONSTRAINT "CrawledPage_siteId_fkey" FOREIGN KEY (
 ALTER TABLE "AuditIssue" ADD CONSTRAINT "AuditIssue_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "Workspace"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "AuditIssue" ADD CONSTRAINT "AuditIssue_auditRunId_fkey" FOREIGN KEY ("auditRunId") REFERENCES "AuditRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "AuditIssue" ADD CONSTRAINT "AuditIssue_siteId_fkey" FOREIGN KEY ("siteId") REFERENCES "Site"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Composite tenant constraints prevent a record from linking a site or audit owned by another workspace.
+ALTER TABLE "Site" ADD CONSTRAINT "Site_id_workspaceId_key" UNIQUE ("id", "workspaceId");
+ALTER TABLE "AuditRun" ADD CONSTRAINT "AuditRun_id_workspaceId_key" UNIQUE ("id", "workspaceId");
+ALTER TABLE "AuditRun" ADD CONSTRAINT "AuditRun_site_workspace_fkey" FOREIGN KEY ("siteId", "workspaceId") REFERENCES "Site"("id", "workspaceId") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "CrawledPage" ADD CONSTRAINT "CrawledPage_audit_workspace_fkey" FOREIGN KEY ("auditRunId", "workspaceId") REFERENCES "AuditRun"("id", "workspaceId") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "CrawledPage" ADD CONSTRAINT "CrawledPage_site_workspace_fkey" FOREIGN KEY ("siteId", "workspaceId") REFERENCES "Site"("id", "workspaceId") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "AuditIssue" ADD CONSTRAINT "AuditIssue_audit_workspace_fkey" FOREIGN KEY ("auditRunId", "workspaceId") REFERENCES "AuditRun"("id", "workspaceId") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "AuditIssue" ADD CONSTRAINT "AuditIssue_site_workspace_fkey" FOREIGN KEY ("siteId", "workspaceId") REFERENCES "Site"("id", "workspaceId") ON DELETE CASCADE ON UPDATE CASCADE;
