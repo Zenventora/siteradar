@@ -5,7 +5,7 @@ services:
     plan: starter
     region: singapore
     branch: feat/siteradar-product-foundation
-    buildCommand: npm ci && npx prisma generate && npm run build
+    buildCommand: npm install && npx prisma generate && npm run build
     startCommand: npx prisma migrate deploy && npm start
     healthCheckPath: /api/health
     envVars:

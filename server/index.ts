@@ -56,8 +56,13 @@ function userProfile(user: CommonUser) {
   const meta = user.user_metadata || {}
   return { id: user.id, email: user.email, name: String(meta.full_name || meta.name || user.email.split('@')[0]), avatar: typeof meta.avatar_url === 'string' ? meta.avatar_url : null }
 }
-function requireWorkspace(userId: string) {
-  return prisma.workspaceMember.findFirst({ where: { userId }, include: { workspace: true } })
+async function requireWorkspace(userId: string) {
+  let membership = await prisma.workspaceMember.findFirst({ where: { userId }, include: { workspace: true } })
+  if (membership?.workspace.plan === 'STANDARD' && membership.workspace.trialEndsAt && membership.workspace.trialEndsAt < new Date()) {
+    await prisma.workspace.update({ where: { id: membership.workspaceId }, data: { plan: 'FREE', trialEndsAt: null } })
+    membership = await prisma.workspaceMember.findFirst({ where: { userId }, include: { workspace: true } })
+  }
+  return membership
 }
 const sendError = (res: express.Response, error: unknown, status = 400) => res.status(status).json({ message: error instanceof Error ? error.message : 'Request failed.' })
 
@@ -217,7 +222,11 @@ async function processAuditQueue() {
       const claimed = await prisma.auditRun.updateMany({ where: { id: candidate.id, status: 'QUEUED' }, data: { status: 'RUNNING' } })
       if (!claimed.count) continue
       const run = await prisma.auditRun.findUnique({ where: { id: candidate.id }, include: { site: true, workspace: true } })
-      if (run) await executeAudit(run.id, run.site, run.workspaceId, run.workspace.plan === 'STANDARD' ? 50 : 15)
+      if (run) {
+        const expired = run.workspace.plan === 'STANDARD' && run.workspace.trialEndsAt && run.workspace.trialEndsAt < new Date()
+        if (expired) await prisma.workspace.update({ where: { id: run.workspaceId }, data: { plan: 'FREE', trialEndsAt: null } })
+        await executeAudit(run.id, run.site, run.workspaceId, run.workspace.plan === 'STANDARD' && !expired ? 50 : 15)
+      }
     }
   } catch (error) { console.error('Audit queue worker error:', error) }
   finally { queueBusy = false }
