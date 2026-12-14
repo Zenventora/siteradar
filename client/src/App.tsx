@@ -107,7 +107,7 @@ export default function App() {
     try { await api('/issues/' + id, { method: 'PATCH', body: JSON.stringify({ status }) }); await loadDashboard() }
     catch (e) { setNotice(e instanceof Error ? e.message : 'Could not update issue.') }
   }
-  const logout = async () => { try { await api('/auth/logout', { method: 'POST' }) } finally { window.location.assign(ACCOUNT + '/?signout=1&postLogoutTo=' + encodeURIComponent(PRODUCT)) } }
+  const logout = async () => { try { await api('/auth/logout', { method: 'POST' }) } finally { window.location.assign(ACCOUNT + '/?signout=1&postLogoutTo=' + encodeURIComponent('https://zenventora.in/siteradar')) } }
 
   useEffect(() => {
     if (view !== 'dashboard') return
