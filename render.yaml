@@ -1,11 +1,11 @@
 services:
   - type: web
-    name: siteradar
+    name: siteradar-app
     runtime: node
     plan: free
     region: singapore
     branch: feat/siteradar-product-foundation
-    buildCommand: npm install && npx prisma generate && npm run build
+    buildCommand: npm install --include=dev && npx prisma generate && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
