@@ -2,7 +2,7 @@ services:
   - type: web
     name: siteradar
     runtime: node
-    plan: starter
+    plan: free
     region: singapore
     branch: feat/siteradar-product-foundation
     buildCommand: npm install && npx prisma generate && npm run build
