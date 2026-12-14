@@ -40,14 +40,69 @@ async function safeGet(input: string, originHost: string) {
   }
   throw new Error('The website exceeded the redirect limit.')
 }
+async function readLimited(response: Response, maxBytes: number) {
+  const reader = response.body?.getReader()
+  if (!reader) return ''
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (true) {
+    const part = await reader.read()
+    if (part.done) break
+    total += part.value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel()
+      throw new Error('The response is larger than the SiteRadar audit limit.')
+    }
+    chunks.push(part.value)
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks))
+}
 export type Finding = { code: string; title: string; severity: 'CRITICAL' | 'WARNING' | 'INFO'; recommendation: string; url: string }
 export type PageResult = { url: string; statusCode: number; title: string; description: string; h1Count: number; canonical: string; wordCount: number; internalLinks: number; imagesMissingAlt: number; findings: Finding[] }
+
 export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<{ pages: PageResult[]; issues: Finding[] }> {
   const root = new URL(siteUrl)
   await assertPublicHost(root.hostname)
   const origin = root.origin
   const host = root.hostname
   const queue = [new URL('/', origin).toString()]
+  const disallowed: string[] = []
+  const sitemapUrls: string[] = []
+  try {
+    const robots = await safeGet(new URL('/robots.txt', origin).toString(), host)
+    if (robots.ok) {
+      const text = (await readLimited(robots, 100_000)).slice(0, 100_000)
+      let active = false
+      for (const raw of text.split(/\r?\n/)) {
+        const line = raw.replace(/#.*$/, '').trim()
+        if (/^user-agent:/i.test(line)) active = line.split(':').slice(1).join(':').trim() === '*'
+        else if (active && /^disallow:/i.test(line)) {
+          const path = line.split(':').slice(1).join(':').trim()
+          if (path) disallowed.push(path)
+        } else if (/^sitemap:/i.test(line)) {
+          const sitemap = line.split(':').slice(1).join(':').trim()
+          try { if (new URL(sitemap).hostname === host) sitemapUrls.push(sitemap) } catch {}
+        }
+      }
+    }
+  } catch {}
+  for (const sitemap of sitemapUrls.slice(0, 5)) {
+    try {
+      const response = await safeGet(sitemap, host)
+      if (!response.ok) continue
+      const xml = await readLimited(response, 1_000_000)
+      for (const match of xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)) {
+        try {
+          const url = new URL(match[1].trim())
+          if (url.hostname === host && ['http:', 'https:'].includes(url.protocol) && !disallowed.some(path => url.pathname.startsWith(path))) {
+            url.hash = ''; url.search = ''
+            queue.push(url.toString())
+          }
+        } catch {}
+        if (queue.length >= pageLimit * 4) break
+      }
+    } catch {}
+  }
   const seen = new Set<string>()
   const pages: PageResult[] = []
   const issues: Finding[] = []
@@ -55,13 +110,13 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
     const url = queue.shift()!
     const normalized = new URL(url); normalized.hash = ''; normalized.search = ''
     const canonicalUrl = normalized.toString()
-    if (seen.has(canonicalUrl)) continue
+    if (seen.has(canonicalUrl) || disallowed.some(path => normalized.pathname.startsWith(path))) continue
     seen.add(canonicalUrl)
     try {
       const response = await safeGet(canonicalUrl, host)
       const type = response.headers.get('content-type') || ''
       if (!type.includes('text/html') && !type.includes('application/xhtml+xml')) continue
-      const html = (await response.text()).slice(0, MAX_BYTES)
+      const html = await readLimited(response, MAX_BYTES)
       const $ = cheerio.load(html)
       const title = $('title').first().text().trim()
       const description = ($('meta[name="description"]').attr('content') || '').trim()
@@ -74,7 +129,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
       $('a[href]').each((_, el) => {
         try {
           const link = new URL($(el).attr('href')!, canonicalUrl)
-          if (link.hostname === host && ['http:', 'https:'].includes(link.protocol)) {
+          if (link.hostname === host && ['http:', 'https:'].includes(link.protocol) && !disallowed.some(path => link.pathname.startsWith(path))) {
             link.hash = ''; link.search = ''
             const path = link.toString()
             if (!seen.has(path)) internalLinks.add(path)
@@ -93,7 +148,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
       if (!canonical) add('MISSING_CANONICAL', 'Missing canonical URL', 'INFO', 'Add a canonical link to the preferred version of this page.')
       if (robots.includes('noindex')) add('NOINDEX', 'Page is blocked from indexing', 'WARNING', 'Confirm that this page should stay out of search results.')
       if (!viewport) add('MISSING_VIEWPORT', 'Missing mobile viewport', 'WARNING', 'Add a responsive viewport meta tag for mobile browsers.')
-      if (imagesMissingAlt) add('IMAGE_ALT', 'Images missing alternative text', 'WARNING', `${imagesMissingAlt} image(s) need useful alt text or an empty alt attribute if decorative.`)
+      if (imagesMissingAlt) add('IMAGE_ALT', 'Images missing alternative text', 'WARNING', String(imagesMissingAlt) + ' image(s) need useful alt text or an empty alt attribute if decorative.')
       pages.push({ url: canonicalUrl, statusCode: response.status, title, description, h1Count, canonical, wordCount: $('body').text().trim().split(/\s+/).filter(Boolean).length, internalLinks: internalLinks.size, imagesMissingAlt, findings })
       issues.push(...findings)
       for (const link of internalLinks) if (queue.length + seen.size < pageLimit * 4) queue.push(link)
