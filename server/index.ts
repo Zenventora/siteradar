@@ -35,8 +35,10 @@ async function refreshSession(refreshToken: string) {
   const response = await fetch(COMMON_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: COMMON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refreshToken }), signal: AbortSignal.timeout(10000) })
   if (!response.ok) throw new Error('Your ZenVentora session has expired. Please sign in again.')
   const session = await response.json() as { access_token?: string; refresh_token?: string; expires_in?: number }
-  if (!session.access_token || !session.refresh_token) throw new Error('Could not refresh your ZenVentora session.')
-  return session
+  const accessToken = session.access_token
+  const refreshToken = session.refresh_token
+  if (!accessToken || !refreshToken) throw new Error('Could not refresh your ZenVentora session.')
+  return { access_token: accessToken, refresh_token: refreshToken, expires_in: session.expires_in }
 }
 async function authFromRequest(req: express.Request, res: express.Response, required = true) {
   let access = req.cookies.siteradar_access_token as string | undefined
