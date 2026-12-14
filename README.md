@@ -18,7 +18,7 @@ SiteRadar is ZenVentora's website intelligence workspace. It is built as a dedic
 
 ## Local development
 
-Copy `.env.example` to `.env`, configure a dedicated PostgreSQL database and the ZenVentora Accounts public Supabase URL/key, then:
+Copy `.env.example` to `.env`. Use the existing EMenu Supabase project's PostgreSQL connection for `DATABASE_URL` (SiteRadar tables are isolated from EMenu tables), and the ZenVentora Accounts Supabase URL/publishable key for account verification, then:
 
 ```sh
 npm install
@@ -35,7 +35,7 @@ npm run dev
 - API routes resolve workspace membership from the verified Accounts user ID; site, audit, issue and page reads/writes are always scoped by workspace ID.
 - Composite database constraints also prevent audit, page and issue rows from linking to a site or audit owned by another workspace.
 - Keep `DATABASE_URL` private to the server. Never expose database credentials or service-role secrets to the browser.
-- Production requires a dedicated PostgreSQL database, secret environment variables, and a durable background worker/queue before high-volume scheduled crawling is enabled.
+- Production requires the shared Supabase PostgreSQL connection, private server environment variables, and a durable background worker/queue before high-volume scheduled crawling is enabled. The Render Free web service may sleep when idle, so scheduled crawls are best-effort while it is asleep.
 
 ## Current scope
 
