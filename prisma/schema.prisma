@@ -1,37 +1,44 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  schemas  = ["siteradar"]
 }
 
 enum Plan {
   FREE
   STANDARD
+  @@schema("siteradar")
 }
 enum MemberRole {
   OWNER
   ADMIN
   EDITOR
   VIEWER
+  @@schema("siteradar")
 }
 enum AuditStatus {
   QUEUED
   RUNNING
   COMPLETED
   FAILED
+  @@schema("siteradar")
 }
 enum IssueSeverity {
   CRITICAL
   WARNING
   INFO
+  @@schema("siteradar")
 }
 enum IssueStatus {
   OPEN
   RESOLVED
   IGNORED
+  @@schema("siteradar")
 }
 
 model Workspace {
@@ -48,6 +55,7 @@ model Workspace {
   pages       CrawledPage[]
   issues      AuditIssue[]
   @@index([createdAt])
+  @@schema("siteradar")
 }
 model WorkspaceMember {
   id          String @id @default(uuid()) @db.Uuid
@@ -59,6 +67,7 @@ model WorkspaceMember {
   @@unique([workspaceId,userId])
   @@index([userId])
   @@index([workspaceId,userId])
+  @@schema("siteradar")
 }
 model Site {
   id              String @id @default(uuid()) @db.Uuid
@@ -75,6 +84,7 @@ model Site {
   issues          AuditIssue[]
   @@index([workspaceId,createdAt])
   @@unique([workspaceId,url])
+  @@schema("siteradar")
 }
 model AuditRun {
   id           String @id @default(uuid()) @db.Uuid
@@ -94,6 +104,7 @@ model AuditRun {
   @@index([workspaceId,startedAt])
   @@index([siteId,startedAt])
   @@index([workspaceId,status])
+  @@schema("siteradar")
 }
 model CrawledPage {
   id               String @id @default(uuid()) @db.Uuid
@@ -115,6 +126,7 @@ model CrawledPage {
   site             Site @relation(fields:[siteId], references:[id], onDelete:Cascade)
   @@index([workspaceId,auditRunId])
   @@index([siteId,url])
+  @@schema("siteradar")
 }
 model AuditIssue {
   id             String @id @default(uuid()) @db.Uuid
@@ -135,4 +147,5 @@ model AuditIssue {
   @@index([workspaceId,status,severity])
   @@index([workspaceId,auditRunId])
   @@index([siteId,url])
+  @@schema("siteradar")
 }
