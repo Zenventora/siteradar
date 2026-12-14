@@ -8,7 +8,7 @@
     "dev:client": "vite --host 0.0.0.0",
     "dev:server": "tsx watch server/index.ts",
     "build": "tsc -p tsconfig.json && vite build",
-    "start": "node dist/server/index.js",
+    "start": "if [ -n \"$DATABASE_URL\" ]; then npx prisma migrate deploy; fi && node dist/server/index.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy"
   },
