@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Plan { FREE STANDARD }
+enum MemberRole { OWNER ADMIN EDITOR VIEWER }
+enum AuditStatus { QUEUED RUNNING COMPLETED FAILED }
+enum IssueSeverity { CRITICAL WARNING INFO }
+enum IssueStatus { OPEN RESOLVED IGNORED }
+model Workspace {
+  id          String @id @default(uuid()) @db.Uuid
+  name        String
+  industry    String @default("Other")
+  plan        Plan @default(FREE)
+  trialEndsAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  members     WorkspaceMember[]
+  sites       Site[]
+  audits      AuditRun[]
+  pages       CrawledPage[]
+  issues      AuditIssue[]
+  @@index([createdAt])
+}
+model WorkspaceMember {
+  id          String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  userId      String @db.Uuid
+  role        MemberRole @default(OWNER)
+  createdAt   DateTime @default(now())
+  workspace  Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  @@unique([workspaceId,userId])
+  @@index([userId])
+  @@index([workspaceId,userId])
+}
+model Site {
+  id          String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  name        String
+  url         String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  workspace   Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  audits      AuditRun[]
+  pages       CrawledPage[]
+  issues      AuditIssue[]
+  @@index([workspaceId,createdAt])
+  @@unique([workspaceId,url])
+}
+model AuditRun {
+  id           String @id @default(uuid()) @db.Uuid
+  workspaceId  String @db.Uuid
+  siteId       String @db.Uuid
+  status       AuditStatus @default(QUEUED)
+  score        Int?
+  pagesScanned Int @default(0)
+  issuesCount  Int @default(0)
+  errorMessage String?
+  startedAt    DateTime @default(now())
+  completedAt  DateTime?
+  workspace    Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  site         Site @relation(fields:[siteId],references:[id],onDelete:Cascade)
+  pages        CrawledPage[]
+  issues       AuditIssue[]
+  @@index([workspaceId,startedAt])
+  @@index([siteId,startedAt])
+  @@index([workspaceId,status])
+}
+model CrawledPage {
+  id             String @id @default(uuid()) @db.Uuid
+  workspaceId    String @db.Uuid
+  auditRunId     String @db.Uuid
+  siteId         String @db.Uuid
+  url            String
+  statusCode     Int
+  title          String @default("")
+  description    String @default("")
+  h1Count        Int @default(0)
+  canonical      String @default("")
+  wordCount      Int @default(0)
+  internalLinks  Int @default(0)
+  imagesMissingAlt Int @default(0)
+  createdAt      DateTime @default(now())
+  workspace      Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  auditRun       AuditRun @relation(fields:[auditRunId],references:[id],onDelete:Cascade)
+  site           Site @relation(fields:[siteId],references:[id],onDelete:Cascade)
+  @@index([workspaceId,auditRunId])
+  @@index([siteId,url])
+}
+model AuditIssue {
+  id             String @id @default(uuid()) @db.Uuid
+  workspaceId    String @db.Uuid
+  auditRunId     String @db.Uuid
+  siteId         String @db.Uuid
+  code           String
+  title          String
+  severity       IssueSeverity
+  status         IssueStatus @default(OPEN)
+  url            String
+  recommendation String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  workspace      Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  auditRun       AuditRun @relation(fields:[auditRunId],references:[id],onDelete:Cascade)
+  site           Site @relation(fields:[siteId],references:[id],onDelete:Cascade)
+  @@index([workspaceId,status,severity])
+  @@index([workspaceId,auditRunId])
+  @@index([siteId,url])
+}

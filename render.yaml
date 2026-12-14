@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: siteradar
+    runtime: node
+    plan: starter
+    region: singapore
+    branch: feat/siteradar-product-foundation
+    buildCommand: npm ci && npx prisma generate && npm run build
+    startCommand: npx prisma migrate deploy && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COMMON_SUPABASE_URL
+        sync: false
+      - key: COMMON_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
