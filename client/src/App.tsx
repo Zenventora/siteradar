@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Activity, AlertCircle, ArrowRight, ArrowUpRight, Bell, Check, ChevronDown, CircleHelp, Clock3, ExternalLink, Globe2, LayoutDashboard, LifeBuoy, ListChecks, LoaderCircle, LogOut, Menu, Plus, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, X } from 'lucide-react'
 
 type User = { id: string; email: string; name: string; avatar?: string | null }
@@ -32,7 +33,7 @@ function consumeHandoff() {
   return api('/auth/common/session', { method: 'POST', body: JSON.stringify({ accessToken, refreshToken, productFlow }) }).then(() => true)
 }
 function Brand() { return <a className="brand" href="/"><span className="brand-mark"><Activity size={20}/></span><span>site<span>radar</span></span></a> }
-function Button({ children, onClick, kind = 'primary', disabled = false }: { children: React.ReactNode; onClick?: () => void; kind?: 'primary' | 'soft' | 'ghost'; disabled?: boolean }) { return <button className={'button ' + kind} onClick={onClick} disabled={disabled}>{children}</button> }
+function Button({ children, onClick, kind = 'primary', disabled = false }: { children: ReactNode; onClick?: () => void; kind?: 'primary' | 'soft' | 'ghost'; disabled?: boolean }) { return <button className={'button ' + kind} onClick={onClick} disabled={disabled}>{children}</button> }
 function Metric({ label, value, note, icon: Icon, tone = 'mint' }: any) { return <div className="metric-card"><div className={'metric-icon ' + tone}><Icon size={18}/></div><span className="metric-label">{label}</span><strong>{value}</strong><small>{note}</small></div> }
 function Empty({ title, note, action }: { title: string; note: string; action?: React.ReactNode }) { return <div className="empty-state"><span className="empty-icon"><Globe2 size={23}/></span><h3>{title}</h3><p>{note}</p>{action}</div> }
 
@@ -87,7 +88,7 @@ export default function App() {
     catch (e) { setNotice(e instanceof Error ? e.message : 'Could not start the audit.') }
     finally { setBusy(false) }
   }
-  const completeOnboarding = async (event: React.FormEvent) => {
+  const completeOnboarding = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setNotice('')
     try {
       await api('/onboarding', { method: 'POST', body: JSON.stringify({ company, industry, siteName, siteUrl, plan }) })

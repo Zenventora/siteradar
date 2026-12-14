@@ -73,6 +73,8 @@ app.post('/api/auth/common/session', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     res.cookie('siteradar_access_token', activeAccess, { ...cookieOptions, maxAge: 60 * 60 * 1000 })
     res.cookie('siteradar_refresh_token', activeRefresh, { ...cookieOptions, maxAge: 30 * 24 * 60 * 60 * 1000 })
+    res.setHeader('Cache-Control', 'no-store')
+    if (req.body?.handoffMode === 'navigation') return res.redirect(303, '/')
     res.json({ connected: true, user: userProfile(user) })
   } catch (error) { sendError(res, error, 401) }
 })
@@ -110,7 +112,7 @@ app.post('/api/onboarding', async (req, res) => {
     const result = await prisma.$transaction(async tx => {
       const workspace = await tx.workspace.create({ data: { name: data.company, industry: data.industry || 'Other', plan: data.plan, trialEndsAt: data.plan === 'STANDARD' ? new Date(Date.now() + 30 * 86400000) : null } })
       await tx.workspaceMember.create({ data: { workspaceId: workspace.id, userId: user!.id, role: 'OWNER' } })
-      const site = await tx.site.create({ data: { workspaceId: workspace.id, name: data.siteName, url } })
+      const site = await tx.site.create({ data: { workspaceId: workspace.id, name: data.siteName, url, scheduleEnabled: true, nextScheduledAt: new Date(Date.now() + 24 * 60 * 60 * 1000) } })
       return { workspace, site }
     })
     res.status(201).json({ workspaceId: result.workspace.id, siteId: result.site.id })
@@ -145,7 +147,7 @@ app.post('/api/sites', async (req,res) => {
     const count = await prisma.site.count({where:{workspaceId:m.workspaceId}})
     const maxSites = m.workspace.plan === 'STANDARD' ? 10 : 1
     if (count >= maxSites) return res.status(403).json({message:`Your ${m.workspace.plan} plan allows ${maxSites} website(s). Upgrade to add another site.`})
-    res.status(201).json(await prisma.site.create({data:{workspaceId:m.workspaceId,name,url}}))
+    res.status(201).json(await prisma.site.create({data:{workspaceId:m.workspaceId,name,url,scheduleEnabled:true,nextScheduledAt:new Date(Date.now()+24*60*60*1000)}}))
   } catch(e) { sendError(res,e) }
 })
 app.post('/api/audits', async (req,res) => {
@@ -158,7 +160,6 @@ app.post('/api/audits', async (req,res) => {
     if (active) return res.status(429).json({message:'An audit is already running for this workspace. Please wait for it to finish.'})
     const run = await prisma.auditRun.create({data:{workspaceId:m.workspaceId,siteId,status:'QUEUED'}})
     res.status(202).json({auditId:run.id,status:run.status})
-    setImmediate(() => void executeAudit(run.id, site, m.workspaceId, m.workspace.plan === 'STANDARD' ? 50 : 15))
   } catch(e) { sendError(res,e) }
 })
 async function executeAudit(auditId:string, site:{id:string;url:string}, workspaceId:string, pageLimit:number) {
@@ -181,6 +182,15 @@ async function executeAudit(auditId:string, site:{id:string;url:string}, workspa
     await prisma.auditRun.update({where:{id:auditId},data:{status:'FAILED',errorMessage:error instanceof Error?error.message:'Audit failed.',completedAt:new Date()}}).catch(()=>{})
   }
 }
+app.patch('/api/sites/:id/schedule', async (req,res) => {
+  try {
+    const user=await authFromRequest(req,res); const m=await requireWorkspace(user!.id); if(!m)return res.status(409).json({message:'Workspace not found.'})
+    const id=z.string().uuid().parse(req.params.id); const enabled=z.boolean().parse(req.body.enabled)
+    const changed=await prisma.site.updateMany({where:{id,workspaceId:m.workspaceId},data:{scheduleEnabled:enabled,nextScheduledAt:enabled?new Date(Date.now()+24*60*60*1000):null}})
+    if(!changed.count)return res.status(404).json({message:'Website not found.'})
+    res.json({updated:true,scheduleEnabled:enabled})
+  } catch(e){sendError(res,e)}
+})
 app.patch('/api/issues/:id', async (req,res) => {
   try {
     const user=await authFromRequest(req,res); const m=await requireWorkspace(user!.id); if(!m)return res.status(409).json({message:'Workspace not found.'})
@@ -196,4 +206,34 @@ app.get('/api/audits/:id', async (req,res) => {
 })
 app.get('/api/*', (_req,res)=>res.status(404).json({message:'API route not found.'}))
 app.get('*', (_req,res)=>res.sendFile('index.html',{root:'dist/client'}))
-app.listen(PORT,()=>console.log(`SiteRadar listening on ${PORT}`))
+// Durable Postgres-backed queue: queued audits survive a process restart.
+let queueBusy = false
+async function processAuditQueue() {
+  if (queueBusy) return
+  queueBusy = true
+  try {
+    const candidates = await prisma.auditRun.findMany({ where: { status: 'QUEUED' }, orderBy: { startedAt: 'asc' }, take: 2 })
+    for (const candidate of candidates) {
+      const claimed = await prisma.auditRun.updateMany({ where: { id: candidate.id, status: 'QUEUED' }, data: { status: 'RUNNING' } })
+      if (!claimed.count) continue
+      const run = await prisma.auditRun.findUnique({ where: { id: candidate.id }, include: { site: true, workspace: true } })
+      if (run) await executeAudit(run.id, run.site, run.workspaceId, run.workspace.plan === 'STANDARD' ? 50 : 15)
+    }
+  } catch (error) { console.error('Audit queue worker error:', error) }
+  finally { queueBusy = false }
+}
+async function enqueueScheduledAudits() {
+  const now = new Date()
+  const due = await prisma.site.findMany({ where: { scheduleEnabled: true, nextScheduledAt: { lte: now } }, take: 20, orderBy: { nextScheduledAt: 'asc' } })
+  for (const site of due) {
+    await prisma.$transaction(async tx => {
+      const claimed = await tx.site.updateMany({ where: { id: site.id, scheduleEnabled: true, nextScheduledAt: { lte: now } }, data: { nextScheduledAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) } })
+      if (claimed.count) await tx.auditRun.create({ data: { workspaceId: site.workspaceId, siteId: site.id, status: 'QUEUED' } })
+    })
+  }
+}
+setInterval(() => { void processAuditQueue() }, 4000)
+setInterval(() => { void enqueueScheduledAudits().catch(error => console.error('Scheduled audit enqueue failed:', error)); void processAuditQueue() }, 60_000)
+void processAuditQueue()
+app.listen(PORT,()=>console.log('SiteRadar listening on '+PORT))
+
