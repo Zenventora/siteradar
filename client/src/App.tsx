@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { Activity, AlertCircle, ArrowRight, ArrowUpRight, Bell, Check, ChevronDown, CircleHelp, Clock3, ExternalLink, Globe2, LayoutDashboard, LifeBuoy, ListChecks, LoaderCircle, LogOut, Menu, Plus, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, X } from 'lucide-react'
 
 type User = { id: string; email: string; name: string; avatar?: string | null }
-type Site = { id: string; name: string; url: string; status: string; createdAt: string; scheduleEnabled: boolean; nextScheduledAt?: string | null; _count?: { audits: number } }
+type Site = { id: string; name: string; url: string; createdAt: string; scheduleEnabled: boolean; nextScheduledAt?: string | null; _count?: { audits: number } }
 type Audit = { id: string; status: string; score: number | null; pagesScanned: number; issuesCount: number; startedAt: string; completedAt?: string | null; site: { name: string; url: string } }
 type Issue = { id: string; code: string; title: string; severity: string; status: string; url: string; recommendation: string }
 type Dashboard = { workspace: { id: string; name: string; plan: string; trialEndsAt?: string | null }; sites: Site[]; audits: Audit[]; issues: Issue[]; stats: { healthScore: number; totalPages: number; critical: number; warnings: number } }
