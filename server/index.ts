@@ -245,8 +245,12 @@ async function enqueueScheduledAudits() {
     })
   }
 }
-setInterval(() => { void processAuditQueue() }, 4000)
-setInterval(() => { void enqueueScheduledAudits().catch(error => console.error('Scheduled audit enqueue failed:', error)); void processAuditQueue() }, 60_000)
-void processAuditQueue()
+if (process.env.DATABASE_URL) {
+  setInterval(() => { void processAuditQueue() }, 4000)
+  setInterval(() => { void enqueueScheduledAudits().catch(error => console.error('Scheduled audit enqueue failed:', error)); void processAuditQueue() }, 60_000)
+  void processAuditQueue()
+} else {
+  console.warn('DATABASE_URL is not configured; database-backed features will start after it is added.')
+}
 app.listen(PORT,()=>console.log('SiteRadar listening on '+PORT))
 
