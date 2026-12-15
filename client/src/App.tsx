@@ -9,7 +9,7 @@ type Issue = { id: string; code: string; title: string; severity: string; status
 type Dashboard = { workspace: { id: string; name: string; plan: string; trialEndsAt?: string | null }; sites: Site[]; audits: Audit[]; issues: Issue[]; stats: { healthScore: number; totalPages: number; critical: number; warnings: number } }
 const API = '/api'
 const ACCOUNT = 'https://accounts.zenventora.in'
-const PRODUCT = 'https://siteradar.zenventora.in'
+const PRODUCT = 'https://siteradar-app.onrender.com'
 const authUrl = (flow: 'signin' | 'signup' = 'signin') => {
   const url = new URL(flow === 'signup' ? ACCOUNT + '/signup' : ACCOUNT + '/login')
   url.searchParams.set('returnTo', PRODUCT + '/')
