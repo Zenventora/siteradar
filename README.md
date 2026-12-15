@@ -13,8 +13,8 @@ SiteRadar is ZenVentora's website intelligence workspace. It is built as a dedic
 
 ## Plans
 
-- Free: one website, 15 pages per audit.
-- Standard: up to 10 websites, 50 pages per audit, 30-day trial. No payment collection is enabled yet.
+- Free and Standard are available in the onboarding flow; Standard includes a 30-day trial. No payment collection is enabled yet.
+- Numeric site/page caps currently present in development code are temporary implementation defaults, not user-approved public plan limits. Confirm them before publishing pricing or opening broad signup.
 
 ## Local development
 
@@ -39,4 +39,4 @@ npm run dev
 
 ## Current scope
 
-The initial product foundation includes workspace onboarding, Free/Standard plan limits, account handoff, dashboard, site management, on-demand crawl audits, audit history, page-level SEO checks and issue triage. Advanced JavaScript rendering, Lighthouse/CrUX, recurring schedules, team invitations, PDF exports and billing are later phases.
+The initial product foundation includes workspace onboarding, Free/Standard plan flow, account handoff, dashboard, site management, on-demand static-HTML crawl audits, audit history, page-level technical SEO checks and issue triage. It does not currently provide JavaScript rendering, Lighthouse/CrUX performance analysis, full accessibility or security scanning, recurring scheduled audits, email notifications, team invitations, PDF/CSV report exports or paid billing. These remain later phases.
