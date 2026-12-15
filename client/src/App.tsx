@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Activity, AlertCircle, ArrowRight, ArrowUpRight, Bell, Check, ChevronDown, CircleHelp, Clock3, ExternalLink, Globe2, LayoutDashboard, LifeBuoy, ListChecks, LoaderCircle, LogOut, Menu, Plus, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, X } from 'lucide-react'
+import { Activity, AlertCircle, ArrowRight, ArrowUpRight, Bell, Check, ChevronDown, CircleHelp, ExternalLink, Globe2, LayoutDashboard, LifeBuoy, ListChecks, LoaderCircle, LogOut, Menu, Plus, Search, Settings2, ShieldCheck, Sparkles, TrendingUp, X } from 'lucide-react'
 
 type User = { id: string; email: string; name: string; avatar?: string | null }
 type Site = { id: string; name: string; url: string; createdAt: string; scheduleEnabled: boolean; nextScheduledAt?: string | null; _count?: { audits: number } }
