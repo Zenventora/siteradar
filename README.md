@@ -35,7 +35,7 @@ npm run dev
 - API routes resolve workspace membership from the verified Accounts user ID; site, audit, issue and page reads/writes are always scoped by workspace ID.
 - Composite database constraints also prevent audit, page and issue rows from linking to a site or audit owned by another workspace.
 - Keep `DATABASE_URL` private to the server. Never expose database credentials or service-role secrets to the browser.
-- Production requires the shared Supabase PostgreSQL connection, private server environment variables, and a durable background worker/queue before high-volume scheduled crawling is enabled. The Render Free web service may sleep when idle, so scheduled crawls are best-effort while it is asleep.
+- Production requires the shared Supabase PostgreSQL connection and private server environment variables. A durable background worker/queue will be required before recurring scheduled crawling can be enabled. The Render Free web service may sleep when idle, so the first request after inactivity may take longer. No scheduled crawler worker is active in the current release.
 
 ## Current scope
 
