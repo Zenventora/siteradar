@@ -154,7 +154,7 @@ app.post('/api/sites', async (req,res) => {
     const count = await prisma.site.count({where:{workspaceId:m.workspaceId}})
     const maxSites = m.workspace.plan === 'STANDARD' ? 10 : 1
     if (count >= maxSites) return res.status(403).json({message:`Your ${m.workspace.plan} plan allows ${maxSites} website(s). Upgrade to add another site.`})
-    res.status(201).json(await prisma.site.create({data:{workspaceId:m.workspaceId,name,url,scheduleEnabled:true,nextScheduledAt:new Date(Date.now()+24*60*60*1000)}}))
+    res.status(201).json(await prisma.site.create({data:{workspaceId:m.workspaceId,name,url,scheduleEnabled:false,nextScheduledAt:null}}))
   } catch(e) { sendError(res,e) }
 })
 app.post('/api/audits', async (req,res) => {
@@ -189,14 +189,8 @@ async function executeAudit(auditId:string, site:{id:string;url:string}, workspa
     await prisma.auditRun.update({where:{id:auditId},data:{status:'FAILED',errorMessage:error instanceof Error?error.message:'Audit failed.',completedAt:new Date()}}).catch(()=>{})
   }
 }
-app.patch('/api/sites/:id/schedule', async (req,res) => {
-  try {
-    const user=await authFromRequest(req,res); const m=await requireWorkspace(user!.id); if(!m)return res.status(409).json({message:'Workspace not found.'})
-    const id=z.string().uuid().parse(req.params.id); const enabled=z.boolean().parse(req.body.enabled)
-    const changed=await prisma.site.updateMany({where:{id,workspaceId:m.workspaceId},data:{scheduleEnabled:enabled,nextScheduledAt:enabled?new Date(Date.now()+24*60*60*1000):null}})
-    if(!changed.count)return res.status(404).json({message:'Website not found.'})
-    res.json({updated:true,scheduleEnabled:enabled})
-  } catch(e){sendError(res,e)}
+app.patch('/api/sites/:id/schedule', (_req,res) => {
+  res.status(409).json({message:'Scheduled audits are not available yet. Run an on-demand audit instead.'})
 })
 app.patch('/api/issues/:id', async (req,res) => {
   try {
