@@ -75,7 +75,7 @@ model Site {
   url             String
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
-  scheduleEnabled Boolean @default(true)
+  scheduleEnabled Boolean @default(false)
   nextScheduledAt DateTime?
   workspace       Workspace @relation(fields:[workspaceId], references:[id], onDelete:Cascade)
   audits          AuditRun[]
@@ -83,6 +83,7 @@ model Site {
   issues          AuditIssue[]
   @@index([workspaceId,createdAt])
   @@unique([workspaceId,url])
+  @@unique([id,workspaceId])
   @@schema("siteradar")
 }
 model AuditRun {
@@ -97,12 +98,13 @@ model AuditRun {
   startedAt    DateTime @default(now())
   completedAt  DateTime?
   workspace    Workspace @relation(fields:[workspaceId], references:[id], onDelete:Cascade)
-  site         Site @relation(fields:[siteId], references:[id], onDelete:Cascade)
+  site         Site @relation(fields:[siteId,workspaceId], references:[id,workspaceId], onDelete:Cascade)
   pages        CrawledPage[]
   issues       AuditIssue[]
   @@index([workspaceId,startedAt])
   @@index([siteId,startedAt])
   @@index([workspaceId,status])
+  @@unique([id,workspaceId])
   @@schema("siteradar")
 }
 model CrawledPage {
@@ -121,8 +123,8 @@ model CrawledPage {
   imagesMissingAlt Int @default(0)
   createdAt        DateTime @default(now())
   workspace        Workspace @relation(fields:[workspaceId], references:[id], onDelete:Cascade)
-  auditRun         AuditRun @relation(fields:[auditRunId], references:[id], onDelete:Cascade)
-  site             Site @relation(fields:[siteId], references:[id], onDelete:Cascade)
+  auditRun         AuditRun @relation(fields:[auditRunId,workspaceId], references:[id,workspaceId], onDelete:Cascade)
+  site             Site @relation(fields:[siteId,workspaceId], references:[id,workspaceId], onDelete:Cascade)
   @@index([workspaceId,auditRunId])
   @@index([siteId,url])
   @@schema("siteradar")
@@ -141,8 +143,8 @@ model AuditIssue {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   workspace      Workspace @relation(fields:[workspaceId], references:[id], onDelete:Cascade)
-  auditRun       AuditRun @relation(fields:[auditRunId], references:[id], onDelete:Cascade)
-  site           Site @relation(fields:[siteId], references:[id], onDelete:Cascade)
+  auditRun       AuditRun @relation(fields:[auditRunId,workspaceId], references:[id,workspaceId], onDelete:Cascade)
+  site           Site @relation(fields:[siteId,workspaceId], references:[id,workspaceId], onDelete:Cascade)
   @@index([workspaceId,status,severity])
   @@index([workspaceId,auditRunId])
   @@index([siteId,url])

@@ -119,7 +119,7 @@ app.post('/api/onboarding', async (req, res) => {
     const result = await prisma.$transaction(async tx => {
       const workspace = await tx.workspace.create({ data: { name: data.company, industry: data.industry || 'Other', plan: data.plan, trialEndsAt: data.plan === 'STANDARD' ? new Date(Date.now() + 30 * 86400000) : null } })
       await tx.workspaceMember.create({ data: { workspaceId: workspace.id, userId: user!.id, role: 'OWNER' } })
-      const site = await tx.site.create({ data: { workspaceId: workspace.id, name: data.siteName, url, scheduleEnabled: true, nextScheduledAt: new Date(Date.now() + 24 * 60 * 60 * 1000) } })
+      const site = await tx.site.create({ data: { workspaceId: workspace.id, name: data.siteName, url, scheduleEnabled: false, nextScheduledAt: null } })
       return { workspace, site }
     })
     res.status(201).json({ workspaceId: result.workspace.id, siteId: result.site.id })
@@ -241,7 +241,9 @@ async function enqueueScheduledAudits() {
 }
 if (process.env.DATABASE_URL) {
   setInterval(() => { void processAuditQueue() }, 4000)
-  setInterval(() => { void enqueueScheduledAudits().catch(error => console.error('Scheduled audit enqueue failed:', error)); void processAuditQueue() }, 60_000)
+  if (process.env.ENABLE_SCHEDULED_AUDITS === 'true') {
+    setInterval(() => { void enqueueScheduledAudits().catch(error => console.error('Scheduled audit enqueue failed:', error)); void processAuditQueue() }, 60_000)
+  }
   void processAuditQueue()
 } else {
   console.warn('DATABASE_URL is not configured; database-backed features will start after it is added.')
