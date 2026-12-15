@@ -40,3 +40,6 @@ npm run dev
 ## Current scope
 
 The initial product foundation includes workspace onboarding, Free/Standard plan flow, account handoff, dashboard, site management, on-demand static-HTML crawl audits, audit history, page-level technical SEO checks and issue triage. It does not currently provide JavaScript rendering, Lighthouse/CrUX performance analysis, full accessibility or security scanning, recurring scheduled audits, email notifications, team invitations, PDF/CSV report exports or paid billing. These remain later phases.
+
+
+Active Render application origin: `https://siteradar-app.onrender.com/`. The previous `siteradar.zenventora.in` destination is not currently confirmed on the active Render web service; use the verified service origin until a branded custom domain is configured.
