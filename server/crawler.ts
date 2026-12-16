@@ -58,7 +58,8 @@ async function readLimited(response: Response, maxBytes: number) {
   return new TextDecoder().decode(Buffer.concat(chunks))
 }
 export type Finding = { code: string; title: string; severity: 'CRITICAL' | 'WARNING' | 'INFO'; recommendation: string; url: string }
-export type PageResult = { url: string; statusCode: number; title: string; description: string; h1Count: number; canonical: string; wordCount: number; internalLinks: number; imagesMissingAlt: number; findings: Finding[] }\nexport type AuditReport = Record<string, unknown> & { summary: { qualityScore: number; releaseBlockers: number; warnings: number; passed: number; notRun: number; pagesScanned: number } }
+export type PageResult = { url: string; statusCode: number; title: string; description: string; h1Count: number; canonical: string; wordCount: number; internalLinks: number; imagesMissingAlt: number; findings: Finding[] }
+export type AuditReport = Record<string, unknown> & { summary: { qualityScore: number; releaseBlockers: number; warnings: number; passed: number; notRun: number; pagesScanned: number } }
 
 export async function crawlWebsite(siteUrl: string, pageLimit: number, settings: Record<string, unknown> = {}, startUrl?: string, contentDocument?: string): Promise<{ pages: PageResult[]; issues: Finding[]; report: AuditReport }> {
   const root = new URL(siteUrl)
