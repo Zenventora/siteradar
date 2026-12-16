@@ -20,6 +20,11 @@ enum MemberRole {
   VIEWER
   @@schema("siteradar")
 }
+enum AuditMode {
+  PAGE
+  LINK
+  @@schema("siteradar")
+}
 enum AuditStatus {
   QUEUED
   RUNNING
@@ -92,6 +97,8 @@ model AuditRun {
   workspaceId  String @db.Uuid
   siteId       String @db.Uuid
   status       AuditStatus @default(QUEUED)
+  mode         AuditMode @default(LINK)
+  targetUrl    String?
   score        Int?
   pagesScanned Int @default(0)
   issuesCount  Int @default(0)
