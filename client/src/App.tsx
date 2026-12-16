@@ -60,7 +60,8 @@ export default function App() {
   const [selectedSite, setSelectedSite] = useState('')
 
   const loadDashboard = useCallback(async (siteId?: string) => {
-    const scopeSiteId = siteId || selectedSite\n    const query = scopeSiteId ? '?siteId=' + encodeURIComponent(scopeSiteId) : ''
+    const scopeSiteId = siteId || selectedSite
+    const query = scopeSiteId ? '?siteId=' + encodeURIComponent(scopeSiteId) : ''
     const result = await api<Dashboard>('/dashboard' + query)
     setDashboard(result)
     if (!siteId && !selectedSite && result.sites.length) setSelectedSite(result.sites[0].id)
