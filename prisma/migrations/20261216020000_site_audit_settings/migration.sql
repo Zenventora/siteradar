@@ -1,0 +1,1 @@
+ALTER TABLE "siteradar"."Site" ADD COLUMN "auditSettings" JSONB;
