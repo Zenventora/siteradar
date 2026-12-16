@@ -131,17 +131,24 @@ app.get('/api/dashboard', async (req, res) => {
     const membership = await requireWorkspace(user!.id)
     if (!membership) return res.status(409).json({ message: 'No workspace exists for this account yet.' })
     const workspaceId = membership.workspaceId
+    const requestedSiteId = typeof req.query.siteId === 'string' ? z.string().uuid().parse(req.query.siteId) : undefined
+    if (requestedSiteId) {
+      const ownedSite = await prisma.site.findFirst({ where: { id: requestedSiteId, workspaceId }, select: { id: true } })
+      if (!ownedSite) return res.status(404).json({ message: 'Website not found in this workspace.' })
+    }
+    const siteScope = requestedSiteId ? { siteId: requestedSiteId } : {}
     const [sites, audits, issues, latest] = await Promise.all([
       prisma.site.findMany({ where: { workspaceId }, include: { _count: { select: { audits: true } } }, orderBy: { createdAt: 'asc' } }),
-      prisma.auditRun.findMany({ where: { workspaceId }, include: { site: { select: { name: true, url: true } } }, orderBy: { startedAt: 'desc' }, take: 30 }),
-      prisma.auditIssue.findMany({ where: { workspaceId, status: 'OPEN' }, orderBy: [{ severity: 'asc' }, { createdAt: 'desc' }], take: 100 }),
-      prisma.auditRun.findFirst({ where: { workspaceId, status: 'COMPLETED' }, orderBy: { completedAt: 'desc' } })
+      prisma.auditRun.findMany({ where: { workspaceId, ...siteScope }, include: { site: { select: { name: true, url: true } } }, orderBy: { startedAt: 'desc' }, take: 30 }),
+      prisma.auditIssue.findMany({ where: { workspaceId, ...siteScope, status: 'OPEN' }, orderBy: [{ severity: 'asc' }, { createdAt: 'desc' }], take: 100 }),
+      prisma.auditRun.findFirst({ where: { workspaceId, ...siteScope, status: 'COMPLETED' }, orderBy: { completedAt: 'desc' } })
     ])
-    const stats = latest ? await prisma.auditIssue.groupBy({ by: ['severity'], where: { workspaceId, auditRunId: latest.id, status: 'OPEN' }, _count: { _all: true } }) : []
+    const stats = latest ? await prisma.auditIssue.groupBy({ by: ['severity'], where: { workspaceId, ...siteScope, auditRunId: latest.id, status: 'OPEN' }, _count: { _all: true } }) : []
     const critical = stats.find(x => x.severity === 'CRITICAL')?._count._all || 0
     const warnings = stats.find(x => x.severity === 'WARNING')?._count._all || 0
-    const pages = latest ? await prisma.crawledPage.count({ where: { auditRunId: latest.id, workspaceId } }) : 0
-    res.json({ workspace: membership.workspace, sites, audits, issues, stats: { healthScore: latest?.score ?? -1, totalPages: pages, critical, warnings } })
+    const pages = latest ? await prisma.crawledPage.count({ where: { auditRunId: latest.id, workspaceId, ...siteScope } }) : 0
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ workspace: membership.workspace, selectedSiteId: requestedSiteId || null, sites, audits, issues, stats: { healthScore: latest?.score ?? -1, totalPages: pages, critical, warnings } })
   } catch (error) { sendError(res, error, 401) }
 })
 app.get('/api/sites', async (req, res) => {
@@ -179,11 +186,11 @@ async function executeAudit(auditId:string, site:{id:string;url:string}, workspa
     const issues = [...uniqueIssues.values()]
     const critical = issues.filter(x=>x.severity==='CRITICAL').length
     const warning = issues.filter(x=>x.severity==='WARNING').length
-    const score = Math.max(0,Math.min(100,Math.round(100 - critical*12 - warning*4 - issues.filter(x=>x.severity==='INFO').length)))
+    const score = result.report.summary.qualityScore
     await prisma.$transaction(async tx=>{
       if(pages.length) await tx.crawledPage.createMany({data:pages.map(p=>({workspaceId,auditRunId:auditId,siteId:site.id,url:p.url,statusCode:p.statusCode,title:p.title,description:p.description,h1Count:p.h1Count,canonical:p.canonical,wordCount:p.wordCount,internalLinks:p.internalLinks,imagesMissingAlt:p.imagesMissingAlt}))})
       if(issues.length) await tx.auditIssue.createMany({data:issues.map(i=>({workspaceId,auditRunId:auditId,siteId:site.id,code:i.code,title:i.title,severity:i.severity,url:i.url,recommendation:i.recommendation}))})
-      await tx.auditRun.update({where:{id:auditId},data:{status:'COMPLETED',score,pagesScanned:pages.length,issuesCount:issues.length,completedAt:new Date()}})
+      await tx.auditRun.update({where:{id:auditId},data:{status:'COMPLETED',score,pagesScanned:pages.length,issuesCount:issues.length,report:result.report as any,completedAt:new Date()}})
     })
   } catch(error) {
     await prisma.auditRun.update({where:{id:auditId},data:{status:'FAILED',errorMessage:error instanceof Error?error.message:'Audit failed.',completedAt:new Date()}}).catch(()=>{})
