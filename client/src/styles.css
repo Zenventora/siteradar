@@ -21,3 +21,12 @@
 .report-page small{font-size:10px;color:#168f83;overflow-wrap:anywhere}
 .report-page span{font-size:10px;color:#75889a}
 @media(max-width:700px){.report-check-grid{grid-template-columns:1fr}}
+
+
+.site-settings-form{display:grid;gap:18px;margin-top:22px}
+.site-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.site-settings-grid label{display:grid;gap:7px;color:#3b5368;font-size:12px;font-weight:700}
+.site-settings-grid label small{font-size:10px;font-weight:400;color:#8191a0;line-height:1.4}
+.site-settings-grid textarea{width:100%;resize:vertical;min-height:76px;border:1px solid #dce5eb;border-radius:9px;padding:10px 12px;color:#1b3448;font:11px 'DM Sans',sans-serif;outline:none}
+.site-settings-grid textarea:focus{border-color:#4ab8a9;box-shadow:0 0 0 3px #4ab8a91a}
+@media(max-width:700px){.site-settings-grid{grid-template-columns:1fr}}
