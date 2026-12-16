@@ -127,7 +127,7 @@ export default function App() {
   }
   const addSite = async (event: React.FormEvent) => {
     event.preventDefault(); setBusy(true)
-    try { await api('/sites', { method: 'POST', body: JSON.stringify({ name: newSiteName, url: newSiteUrl }) }); setAddingSite(false); setNewSiteName(''); setNewSiteUrl(''); await loadDashboard() }
+    try { const created = await api<Site>('/sites', { method: 'POST', body: JSON.stringify({ name: newSiteName, url: newSiteUrl }) }); setAddingSite(false); setNewSiteName(''); setNewSiteUrl(''); setSelectedSite(created.id); await loadDashboard(created.id) }
     catch (e) { setNotice(e instanceof Error ? e.message : 'Could not add this website.') }
     finally { setBusy(false) }
   }
