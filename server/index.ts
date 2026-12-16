@@ -206,18 +206,19 @@ app.post('/api/audits', async (req,res) => {
     const site = await prisma.site.findFirst({where:{id:siteId,workspaceId:m.workspaceId}})
     if (!site) return res.status(404).json({message:'Website not found in this workspace.'})
     const targetUrl = req.body.url ? z.string().url().parse(req.body.url) : site.url
+    const contentDocument = req.body.contentDocument === undefined ? null : z.string().max(100000).parse(req.body.contentDocument)
     if (new URL(targetUrl).origin !== new URL(site.url).origin) return res.status(400).json({message:'Page Audit URLs must belong to the selected website.'})
     const active = await prisma.auditRun.count({where:{workspaceId:m.workspaceId,status:{in:['QUEUED','RUNNING']}}})
     if (active) return res.status(429).json({message:'An audit is already running for this workspace. Please wait for it to finish.'})
-    const run = await prisma.auditRun.create({data:{workspaceId:m.workspaceId,siteId,mode,targetUrl:mode==='PAGE'?targetUrl:null,status:'QUEUED'}})
+    const run = await prisma.auditRun.create({data:{workspaceId:m.workspaceId,siteId,mode,targetUrl:mode==='PAGE'?targetUrl:null,contentDocument,status:'QUEUED'}})
     res.status(202).json({auditId:run.id,status:run.status})
   } catch(e) { sendError(res,e) }
 })
-async function executeAudit(auditId:string, site:{id:string;url:string;auditSettings?:unknown}, workspaceId:string, pageLimit:number, mode:'PAGE'|'LINK'='LINK', targetUrl?:string|null) {
+async function executeAudit(auditId:string, site:{id:string;url:string;auditSettings?:unknown}, workspaceId:string, pageLimit:number, mode:'PAGE'|'LINK'='LINK', targetUrl?:string|null, contentDocument?:string|null) {
   try {
     await prisma.auditRun.update({where:{id:auditId},data:{status:'RUNNING'}})
     const settings = site.auditSettings && typeof site.auditSettings === 'object' && !Array.isArray(site.auditSettings) ? site.auditSettings as Record<string, unknown> : {}
-    const result = await crawlWebsite(site.url,mode==='PAGE'?1:pageLimit,settings,mode==='PAGE'?(targetUrl||site.url):undefined)
+    const result = await crawlWebsite(site.url,mode==='PAGE'?1:pageLimit,settings,mode==='PAGE'?(targetUrl||site.url):undefined,contentDocument||undefined)
     const pages = result.pages
     const uniqueIssues = new Map<string, typeof result.issues[number]>()
     for (const issue of result.issues) uniqueIssues.set(issue.code+'|'+issue.url,issue)
@@ -268,7 +269,7 @@ async function processAuditQueue() {
       if (run) {
         const expired = run.workspace.plan === 'STANDARD' && run.workspace.trialEndsAt && run.workspace.trialEndsAt < new Date()
         if (expired) await prisma.workspace.update({ where: { id: run.workspaceId }, data: { plan: 'FREE', trialEndsAt: null } })
-        await executeAudit(run.id, run.site, run.workspaceId, run.workspace.plan === 'STANDARD' && !expired ? 50 : 15, run.mode, run.targetUrl)
+        await executeAudit(run.id, run.site, run.workspaceId, run.workspace.plan === 'STANDARD' && !expired ? 50 : 15, run.mode, run.targetUrl, run.contentDocument)
       }
     }
   } catch (error) { console.error('Audit queue worker error:', error) }
