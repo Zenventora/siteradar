@@ -1,0 +1,162 @@
+generator client {
+  provider        = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  schemas  = ["siteradar"]
+}
+
+enum Plan {
+  FREE
+  STANDARD
+  @@schema("siteradar")
+}
+enum MemberRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+  @@schema("siteradar")
+}
+enum AuditMode {
+  PAGE
+  LINK
+  @@schema("siteradar")
+}
+enum AuditStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  @@schema("siteradar")
+}
+enum IssueSeverity {
+  CRITICAL
+  WARNING
+  INFO
+  @@schema("siteradar")
+}
+enum IssueStatus {
+  OPEN
+  RESOLVED
+  IGNORED
+  @@schema("siteradar")
+}
+
+model Workspace {
+  id          String @id @default(uuid()) @db.Uuid
+  name        String
+  industry    String @default("Other")
+  plan        Plan @default(FREE)
+  trialEndsAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  members     WorkspaceMember[]
+  sites       Site[]
+  audits      AuditRun[]
+  pages       CrawledPage[]
+  issues      AuditIssue[]
+  @@index([createdAt])
+  @@schema("siteradar")
+}
+model WorkspaceMember {
+  id          String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  userId      String @db.Uuid
+  role        MemberRole @default(OWNER)
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields:[workspaceId], references:[id], onDelete:Cascade)
+  @@unique([workspaceId,userId])
+  @@index([userId])
+  @@index([workspaceId,userId])
+  @@schema("siteradar")
+}
+model Site {
+  id              String @id @default(uuid()) @db.Uuid
+  workspaceId     String @db.Uuid
+  name            String
+  url             String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  scheduleEnabled Boolean @default(false)
+  nextScheduledAt DateTime?
+  auditSettings   Json?
+  workspace       Workspace @relation(fields:[workspaceId], references:[id], onDelete:Cascade)
+  audits          AuditRun[]
+  pages           CrawledPage[]
+  issues          AuditIssue[]
+  @@index([workspaceId,createdAt])
+  @@unique([workspaceId,url])
+  @@unique([id,workspaceId])
+  @@schema("siteradar")
+}
+model AuditRun {
+  id           String @id @default(uuid()) @db.Uuid
+  workspaceId  String @db.Uuid
+  siteId       String @db.Uuid
+  status       AuditStatus @default(QUEUED)
+  mode         AuditMode @default(LINK)
+  targetUrl    String?
+  contentDocument String? @db.Text
+  score        Int?
+  pagesScanned Int @default(0)
+  issuesCount  Int @default(0)
+  errorMessage String?
+  report       Json?
+  startedAt    DateTime @default(now())
+  completedAt  DateTime?
+  workspace    Workspace @relation(fields:[workspaceId], references:[id], onDelete:Cascade)
+  site         Site @relation(fields:[siteId,workspaceId], references:[id,workspaceId], onDelete:Cascade)
+  pages        CrawledPage[]
+  issues       AuditIssue[]
+  @@index([workspaceId,startedAt])
+  @@index([siteId,startedAt])
+  @@index([workspaceId,status])
+  @@unique([id,workspaceId])
+  @@schema("siteradar")
+}
+model CrawledPage {
+  id               String @id @default(uuid()) @db.Uuid
+  workspaceId      String @db.Uuid
+  auditRunId       String @db.Uuid
+  siteId           String @db.Uuid
+  url              String
+  statusCode       Int
+  title            String @default("")
+  description      String @default("")
+  h1Count          Int @default(0)
+  canonical        String @default("")
+  wordCount        Int @default(0)
+  internalLinks    Int @default(0)
+  imagesMissingAlt Int @default(0)
+  createdAt        DateTime @default(now())
+  workspace        Workspace @relation(fields:[workspaceId], references:[id], onDelete:Cascade)
+  auditRun         AuditRun @relation(fields:[auditRunId,workspaceId], references:[id,workspaceId], onDelete:Cascade)
+  site             Site @relation(fields:[siteId,workspaceId], references:[id,workspaceId], onDelete:Cascade)
+  @@index([workspaceId,auditRunId])
+  @@index([siteId,url])
+  @@schema("siteradar")
+}
+model AuditIssue {
+  id             String @id @default(uuid()) @db.Uuid
+  workspaceId    String @db.Uuid
+  auditRunId     String @db.Uuid
+  siteId         String @db.Uuid
+  code           String
+  title          String
+  severity       IssueSeverity
+  status         IssueStatus @default(OPEN)
+  url            String
+  recommendation String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  workspace      Workspace @relation(fields:[workspaceId], references:[id], onDelete:Cascade)
+  auditRun       AuditRun @relation(fields:[auditRunId,workspaceId], references:[id,workspaceId], onDelete:Cascade)
+  site           Site @relation(fields:[siteId,workspaceId], references:[id,workspaceId], onDelete:Cascade)
+  @@index([workspaceId,status,severity])
+  @@index([workspaceId,auditRunId])
+  @@index([siteId,url])
+  @@schema("siteradar")
+}

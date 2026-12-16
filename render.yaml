@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: siteradar-app
+    runtime: node
+    plan: free
+    region: singapore
+    branch: feat/siteradar-product-foundation
+    buildCommand: npm install --include=dev && npx prisma generate && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COMMON_SUPABASE_URL
+        sync: false
+      - key: COMMON_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
