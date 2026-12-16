@@ -60,7 +60,7 @@ async function readLimited(response: Response, maxBytes: number) {
 export type Finding = { code: string; title: string; severity: 'CRITICAL' | 'WARNING' | 'INFO'; recommendation: string; url: string }
 export type PageResult = { url: string; statusCode: number; title: string; description: string; h1Count: number; canonical: string; wordCount: number; internalLinks: number; imagesMissingAlt: number; findings: Finding[] }\nexport type AuditReport = Record<string, unknown> & { summary: { qualityScore: number; releaseBlockers: number; warnings: number; passed: number; notRun: number; pagesScanned: number } }
 
-export async function crawlWebsite(siteUrl: string, pageLimit: number, settings: Record<string, unknown> = {}, startUrl?: string): Promise<{ pages: PageResult[]; issues: Finding[]; report: AuditReport }> {
+export async function crawlWebsite(siteUrl: string, pageLimit: number, settings: Record<string, unknown> = {}, startUrl?: string, contentDocument?: string): Promise<{ pages: PageResult[]; issues: Finding[]; report: AuditReport }> {
   const root = new URL(siteUrl)
   await assertPublicHost(root.hostname)
   const origin = root.origin
@@ -109,6 +109,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   const pages: PageResult[] = []
   const issues: Finding[] = []
   const pageRobots: Array<{url:string;metaRobots:string;xRobotsTag:string}> = []
+  const pageTexts: Array<{url:string;text:string}> = []
   const discoveredLinks: Array<{ url: string; type: string; sourcePage: string; internal: boolean; label: string }> = []
   while (queue.length && pages.length < pageLimit) {
     const url = queue.shift()!
@@ -123,6 +124,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
       const html = await readLimited(response, MAX_BYTES)
       const $ = cheerio.load(html)
       const title = $('title').first().text().trim()
+      pageTexts.push({ url: canonicalUrl, text: $('body').text().replace(/\\s+/g, ' ').trim() })
       const description = ($('meta[name="description"]').attr('content') || '').trim()
       const h1Count = $('h1').length
       const canonical = $('link[rel="canonical"]').attr('href') || ''
@@ -256,6 +258,15 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   const metadataCodes = ['MISSING_TITLE','TITLE_LENGTH','MISSING_DESCRIPTION','DESCRIPTION_LENGTH','MISSING_CANONICAL','MULTIPLE_CANONICAL','TITLE_TAG_COUNT','MISSING_HTML_LANG','MISSING_OG_IMAGE','MISSING_OG_TYPE','MISSING_TWITTER_CARD','MULTIPLE_H1','MISSING_H1','MISSING_VIEWPORT','DUPLICATE_TITLE','INVALID_JSON_LD']
   const imageCodes = ['IMAGE_ALT']
   const robotsCodes = ['NOINDEX']
+  const contentComparison = contentDocument?.trim() ? (() => {
+    const normalizeWords = (value: string) => value.toLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) || []
+    const referenceWords = [...new Set(normalizeWords(contentDocument))]
+    const pageWords = new Set(normalizeWords(pageTexts.map(item=>item.text).join(' ')))
+    const missing = referenceWords.filter(word=>!pageWords.has(word))
+    const extra = [...pageWords].filter(word=>!referenceWords.includes(word)).slice(0, 100)
+    const coverage = referenceWords.length ? Math.round((referenceWords.length - missing.length) / referenceWords.length * 100) : 100
+    return { status: 'completed', referenceUniqueWords: referenceWords.length, pageUniqueWords: pageWords.size, coveragePercent: coverage, missingTerms: missing.slice(0, 100), pageOnlyTerms: extra, note: 'This is a lexical coverage comparison, not semantic paraphrase detection.' }
+  })() : { status: 'not_run', reason: 'No reference content document was supplied.' }
   const report: AuditReport = {
     summary: { qualityScore, releaseBlockers: criticalCount, warnings: warningCount, passed: passedCount, notRun: 8, pagesScanned: pages.length },
     pageAudit: { status: startUrl ? 'completed' : 'not_applicable', targetUrl: startUrl || null },
@@ -263,7 +274,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
     content: {
       spellCheck: { status: 'not_run', reason: 'A language-aware dictionary and product glossary are not configured yet; no spelling pass is claimed.' },
       contentAudit: { status: 'completed', pages: pages.map(p => ({ url: p.url, wordCount: p.wordCount, title: p.title, description: p.description, h1Count: p.h1Count })) },
-      contentMatch: { status: 'not_run', reason: 'No reference content document was supplied.' }
+      contentMatch: contentComparison
     },
     metadata: check(findingsFor(metadataCodes)),
     robots: { ...check(findingsFor(robotsCodes.concat(['ROBOTS_ENVIRONMENT']))), environment: hostIsStaging ? 'staging' : 'production', pages: robotsEnvironment },
