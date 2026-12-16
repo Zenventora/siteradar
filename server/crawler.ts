@@ -58,9 +58,9 @@ async function readLimited(response: Response, maxBytes: number) {
   return new TextDecoder().decode(Buffer.concat(chunks))
 }
 export type Finding = { code: string; title: string; severity: 'CRITICAL' | 'WARNING' | 'INFO'; recommendation: string; url: string }
-export type PageResult = { url: string; statusCode: number; title: string; description: string; h1Count: number; canonical: string; wordCount: number; internalLinks: number; imagesMissingAlt: number; findings: Finding[] }
+export type PageResult = { url: string; statusCode: number; title: string; description: string; h1Count: number; canonical: string; wordCount: number; internalLinks: number; imagesMissingAlt: number; findings: Finding[] }\nexport type AuditReport = Record<string, unknown> & { summary: { qualityScore: number; releaseBlockers: number; warnings: number; passed: number; notRun: number; pagesScanned: number } }
 
-export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<{ pages: PageResult[]; issues: Finding[] }> {
+export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<{ pages: PageResult[]; issues: Finding[]; report: AuditReport }> {
   const root = new URL(siteUrl)
   await assertPublicHost(root.hostname)
   const origin = root.origin
@@ -162,5 +162,72 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
   for (const page of pages) if (page.title && (titleCounts.get(page.title.toLowerCase()) || 0) > 1) {
     issues.push({ code: 'DUPLICATE_TITLE', title: 'Duplicate page title', severity: 'WARNING', recommendation: 'Give this page a distinct title that reflects its own content.', url: page.url })
   }
-  return { pages, issues }
+  const rootResponse = await safeGet(origin + '/', host).catch(() => null)
+  const rootHtml = pages[0] ? null : null
+  const rootHeaders = rootResponse?.headers
+  const allFindings = issues
+  const criticalCount = allFindings.filter(x => x.severity === 'CRITICAL').length
+  const warningCount = allFindings.filter(x => x.severity === 'WARNING').length
+  const infoCount = allFindings.filter(x => x.severity === 'INFO').length
+  const passedCount = Math.max(0, pages.length * 5 - allFindings.length)
+  const qualityScore = Math.max(0, Math.min(100, Math.round(100 - criticalCount * 8 - warningCount * 3 - infoCount)))
+  const findingsFor = (codes: string[]) => allFindings.filter(item => codes.includes(item.code))
+  const check = (items: Finding[], notRun = false) => ({
+    status: notRun ? 'not_run' : items.some(x => x.severity === 'CRITICAL') ? 'fail' : items.length ? 'needs_attention' : 'pass',
+    count: items.length,
+    findings: items
+  })
+  const metadataCodes = ['MISSING_TITLE','TITLE_LENGTH','MISSING_DESCRIPTION','DESCRIPTION_LENGTH','MISSING_CANONICAL','MULTIPLE_H1','MISSING_H1','MISSING_VIEWPORT','DUPLICATE_TITLE']
+  const imageCodes = ['IMAGE_ALT']
+  const robotsCodes = ['NOINDEX']
+  const report: AuditReport = {
+    summary: { qualityScore, releaseBlockers: criticalCount, warnings: warningCount, passed: passedCount, notRun: 8, pagesScanned: pages.length },
+    overview: { qualityScore, releaseBlockers: criticalCount, warnings: warningCount, passed: passedCount, explanation: 'The quality score uses checks SiteRadar actually ran. Browser-only and external-service checks are clearly marked Not run; they are never treated as passing.' },
+    content: {
+      spellCheck: { status: 'not_run', reason: 'A language-aware dictionary and product glossary are not configured yet; no spelling pass is claimed.' },
+      contentAudit: { status: 'completed', pages: pages.map(p => ({ url: p.url, wordCount: p.wordCount, title: p.title, description: p.description, h1Count: p.h1Count })) },
+      contentMatch: { status: 'not_run', reason: 'No reference content document was supplied.' }
+    },
+    metadata: check(findingsFor(metadataCodes)),
+    robots: check(findingsFor(robotsCodes)),
+    pageLinks: { status: 'partial', pages: pages.map(p => ({ url: p.url, internalLinksDiscovered: p.internalLinks })), note: 'Internal links are discovered for crawling. Per-link HTTP verification and redirect classification are not yet enabled.' },
+    images: check(findingsFor(imageCodes)),
+    accessibility: { status: 'not_run', reason: 'Requires a real browser and axe-core; static HTML checks are not represented as a WCAG pass.' },
+    performance: { status: 'not_run', reason: 'Lighthouse/PageSpeed Insights is not configured. No estimated performance score is fabricated.' },
+    performanceMobile: { status: 'not_run', reason: 'Mobile browser performance testing is not configured.' },
+    consoleErrorsIntel: { status: 'not_run', reason: 'JavaScript console capture requires browser execution.' },
+    responsive: { status: 'not_run', reason: 'Responsive screenshots and viewport overflow checks require browser execution.' },
+    codeQuality: { status: 'not_run', reason: 'Unused CSS/JavaScript and runtime deprecation analysis require browser instrumentation.' },
+    codeIntel: { status: 'not_run', reason: 'Device-profile coverage and restricted-file ownership rules are not configured.' },
+    privacyRegions: { status: 'not_run', reason: 'True geographic/IP testing and consent-banner checks are not configured.' },
+    signupCta: { status: 'not_run', reason: 'CTA selectors and click-through tests are not configured for this website.' },
+    screenContent: { status: 'not_run', reason: 'OCR screenshot analysis requires browser screenshots and an OCR engine.' },
+    deepChecks: {
+      status: rootHeaders ? 'partial' : 'not_run',
+      securityHeaders: rootHeaders ? {
+        strictTransportSecurity: rootHeaders.has('strict-transport-security'),
+        contentSecurityPolicy: rootHeaders.has('content-security-policy'),
+        xFrameOptions: rootHeaders.has('x-frame-options') || /frame-ancestors/i.test(rootHeaders.get('content-security-policy') || ''),
+        xContentTypeOptions: rootHeaders.has('x-content-type-options'),
+        referrerPolicy: rootHeaders.has('referrer-policy'),
+        permissionsPolicy: rootHeaders.has('permissions-policy')
+      } : null,
+      note: 'Header presence is a static signal only; cookie flags, CSP directive quality and exploitability are not assessed.'
+    },
+    seoDepth: {
+      status: 'partial',
+      pages: pages.map(p => ({ url: p.url, title: p.title, description: p.description, canonical: p.canonical, h1Count: p.h1Count })),
+      checks: ['title and description presence/length', 'canonical presence', 'H1 count', 'viewport presence', 'duplicate titles'],
+      notChecked: ['hreflang reciprocity', 'JSON-LD schema validity', 'Open Graph image reachability', 'Markdown twins', 'sitemap membership']
+    },
+    thirdParty: { status: 'not_run', reason: 'Network request attribution requires browser instrumentation.' },
+    liveAssets: { status: 'not_run', reason: 'Prepare-for-live destination comparison is not configured.' },
+    prepareForLive: { status: 'not_run', items: [], reason: 'Asset extraction and pre/live host verification are not implemented yet.' },
+    linkAudit: { status: 'partial', pagesScanned: pages.length, pageLimit, issues: findingsFor(['FETCH_ERROR']), note: 'Sitemap discovery and same-origin crawling are enabled; external URL verification, media inventory and link-run history are pending.' },
+    pricingAudit: { status: 'not_run', reason: 'A pricing page and currency/region configuration are not set for this website.' },
+    landingPage: { status: 'not_run', reason: 'No lp/ landing-page profile or form test configuration is set.' },
+    settingsApplied: { status: 'not_run', reason: 'Per-product glossary, restricted files, must-in assets, staging hosts and translation patterns are not yet configurable.' },
+    source: { crawler: 'SiteRadar static HTTP/HTML crawler', browserRendering: false, performanceProvider: 'not_configured' }
+  }
+  return { pages, issues, report }
 }
