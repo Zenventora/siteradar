@@ -263,7 +263,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   const pricingResults = pricingPages.map(pattern => {
     const matchedPages = pageTexts.filter(page => page.url.includes(pattern))
     const extracted = matchedPages.flatMap(page => {
-      const prices = page.text.match(/(?:₹|Rs\\.?|INR|USD|\\$|€|£)\\s?[\\d,]+(?:\\.\\d{1,2})?/g) || []
+      const prices = page.text.match(/(?:₹|Rs\.?|INR|USD|\$|€|£)\s?[\d,]+(?:\.\d{1,2})?/g) || []
       return prices.map(price => ({ url: page.url, price }))
     })
     return { pattern, matchedPages: matchedPages.length, extractedPrices: extracted }
