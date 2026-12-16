@@ -65,9 +65,9 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   await assertPublicHost(root.hostname)
   const origin = root.origin
   const host = root.hostname
-  const requestedStart = startUrl ? new URL(startUrl) : new URL('/', origin)
-  if (requestedStart.origin !== origin) throw new Error('Page Audit URL must belong to the selected website.')
   const configuredFolder = typeof settings.folderUrl === 'string' && settings.folderUrl ? new URL(settings.folderUrl) : null
+  const requestedStart = startUrl ? new URL(startUrl) : configuredFolder || new URL('/', origin)
+  if (requestedStart.origin !== origin) throw new Error('Page Audit URL must belong to the selected website.')
   if (configuredFolder && configuredFolder.origin !== origin) throw new Error('Product folder URL must belong to the website domain.')
   const crawlPrefix = configuredFolder?.pathname || null
   const queue = [requestedStart.toString()]
