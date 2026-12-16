@@ -1,7 +1,7 @@
 name: SiteRadar CI
 on:
   push:
-    branches: ["main", "feat/siteradar-product-foundation"]
+    branches: ["main", "feat/siteradar-product-foundation", "feat/siteradar-siteiq-audit-suite"]
   pull_request:
     branches: ["main"]
 jobs:
