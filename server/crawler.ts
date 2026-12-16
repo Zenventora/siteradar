@@ -67,9 +67,18 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   const host = root.hostname
   const requestedStart = startUrl ? new URL(startUrl) : new URL('/', origin)
   if (requestedStart.origin !== origin) throw new Error('Page Audit URL must belong to the selected website.')
+  const configuredFolder = typeof settings.folderUrl === 'string' && settings.folderUrl ? new URL(settings.folderUrl) : null
+  if (configuredFolder && configuredFolder.origin !== origin) throw new Error('Product folder URL must belong to the website domain.')
+  const crawlPrefix = configuredFolder?.pathname || null
   const queue = [requestedStart.toString()]
   const disallowed: string[] = []
   const sitemapUrls: string[] = []
+  const configuredSitemap = typeof settings.sitemapUrl === 'string' ? settings.sitemapUrl : ''
+  if (configuredSitemap) {
+    const sitemapUrl = new URL(configuredSitemap, origin)
+    if (sitemapUrl.origin !== origin) throw new Error('Product sitemap URL must belong to the website domain.')
+    sitemapUrls.push(sitemapUrl.toString())
+  }
   try {
     const robots = await safeGet(new URL('/robots.txt', origin).toString(), host)
     if (robots.ok) {
@@ -96,7 +105,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
       for (const match of xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)) {
         try {
           const url = new URL(match[1].trim())
-          if (url.hostname === host && ['http:', 'https:'].includes(url.protocol) && !disallowed.some(path => url.pathname.startsWith(path))) {
+          if (url.hostname === host && ['http:', 'https:'].includes(url.protocol) && (!crawlPrefix || url.pathname.startsWith(crawlPrefix)) && !disallowed.some(path => url.pathname.startsWith(path))) {
             url.hash = ''; url.search = ''
             queue.push(url.toString())
           }
@@ -166,7 +175,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
           if (!['http:', 'https:'].includes(link.protocol)) return
           const internal = link.hostname === host
           discoveredLinks.push({ url: link.toString(), type: 'link', sourcePage: canonicalUrl, internal, label: $(el).text().trim().slice(0, 120) })
-          if (internal && !disallowed.some(path => link.pathname.startsWith(path))) {
+          if (internal && (!crawlPrefix || link.pathname.startsWith(crawlPrefix)) && !disallowed.some(path => link.pathname.startsWith(path))) {
             link.hash = ''; link.search = ''
             const path = link.toString()
             if (!seen.has(path)) internalLinks.add(path)
