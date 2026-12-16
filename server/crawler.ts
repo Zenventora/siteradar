@@ -60,7 +60,7 @@ async function readLimited(response: Response, maxBytes: number) {
 export type Finding = { code: string; title: string; severity: 'CRITICAL' | 'WARNING' | 'INFO'; recommendation: string; url: string }
 export type PageResult = { url: string; statusCode: number; title: string; description: string; h1Count: number; canonical: string; wordCount: number; internalLinks: number; imagesMissingAlt: number; findings: Finding[] }\nexport type AuditReport = Record<string, unknown> & { summary: { qualityScore: number; releaseBlockers: number; warnings: number; passed: number; notRun: number; pagesScanned: number } }
 
-export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<{ pages: PageResult[]; issues: Finding[]; report: AuditReport }> {
+export async function crawlWebsite(siteUrl: string, pageLimit: number, settings: Record<string, unknown> = {}): Promise<{ pages: PageResult[]; issues: Finding[]; report: AuditReport }> {
   const root = new URL(siteUrl)
   await assertPublicHost(root.hostname)
   const origin = root.origin
@@ -106,6 +106,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
   const seen = new Set<string>()
   const pages: PageResult[] = []
   const issues: Finding[] = []
+  const pageRobots: Array<{url:string;metaRobots:string;xRobotsTag:string}> = []
   const discoveredLinks: Array<{ url: string; type: string; sourcePage: string; internal: boolean; label: string }> = []
   while (queue.length && pages.length < pageLimit) {
     const url = queue.shift()!
@@ -124,6 +125,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
       const h1Count = $('h1').length
       const canonical = $('link[rel="canonical"]').attr('href') || ''
       const robots = ($('meta[name="robots"]').attr('content') || '').toLowerCase()
+      pageRobots.push({ url: canonicalUrl, metaRobots: robots, xRobotsTag: (response.headers.get('x-robots-tag') || '').toLowerCase() })
       const viewport = $('meta[name="viewport"]').attr('content')
       const imagesMissingAlt = $('img').filter((_, el) => !($(el).attr('alt') ?? '').trim()).length
       const internalLinks = new Set<string>()
@@ -141,8 +143,8 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
           }
         } catch {}
       })
-      $('img[src],img[data-src],img[data-srcset],video[src],video[poster],source[src],iframe[src]').each((_, el) => {
-        for (const attr of ['src','data-src','poster']) {
+      $('img[src],img[data-src],img[data-srcset],video[src],video[poster],source[src],iframe[src],script[src],link[rel="stylesheet"][href]').each((_, el) => {
+        for (const attr of ['src','data-src','poster','href']) {
           const raw = $(el).attr(attr)
           if (!raw) continue
           try {
@@ -173,6 +175,22 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
       issues.push({ code: 'FETCH_ERROR', title: 'Page could not be checked', severity: 'CRITICAL', recommendation: message, url: canonicalUrl })
     }
   }
+  const listSetting = (key: string) => Array.isArray(settings[key]) ? (settings[key] as unknown[]).filter((v): v is string => typeof v === 'string' && v.trim().length > 0).map(v => v.trim()) : []
+  const mustInAssets = listSetting('mustInAssets')
+  const stagingHosts = listSetting('stagingHosts')
+  const restrictedFiles = listSetting('restrictedFiles')
+  const translationPatterns = listSetting('translationPatterns')
+  const glossary = listSetting('spellGlossary')
+  const ctaSelectors = listSetting('ctaSelectors')
+  const hostIsStaging = stagingHosts.some(pattern => pattern.startsWith('*.') ? host.endsWith(pattern.slice(1)) : host === pattern) || /(^|[.-])(pre|stage|dev|test|uat|qa)([.-]|$)/i.test(host)
+  const mustInResults = mustInAssets.map(pattern => ({ pattern, found: discoveredLinks.some(item => item.url.includes(pattern)) }))
+  for (const item of mustInResults) if (!item.found) issues.push({ code: 'MUST_IN_ASSET_MISSING', title: 'Required website asset is missing', severity: 'WARNING', recommendation: 'Ensure this required asset is requested by the page and its URL pattern is correct: ' + item.pattern, url: origin })
+  const robotsEnvironment = pageRobots.map(item => {
+    const noindex = item.metaRobots.includes('noindex') || item.xRobotsTag.includes('noindex')
+    const status = hostIsStaging ? (noindex ? 'pass' : 'fail') : (noindex ? 'fail' : 'pass')
+    return { ...item, environment: hostIsStaging ? 'staging' : 'production', expected: hostIsStaging ? 'noindex' : 'indexable', status }
+  })
+  for (const item of robotsEnvironment) if (item.status === 'fail') issues.push({ code: 'ROBOTS_ENVIRONMENT', title: hostIsStaging ? 'Staging page is indexable' : 'Production page is marked noindex', severity: 'CRITICAL', recommendation: hostIsStaging ? 'Add noindex to staging pages.' : 'Remove noindex from production pages if search indexing is intended.', url: item.url })
   const uniqueTargets = new Map<string, typeof discoveredLinks[number]>()
   for (const item of discoveredLinks) if (!uniqueTargets.has(item.url)) uniqueTargets.set(item.url, item)
   const targets = [...uniqueTargets.values()]
@@ -230,7 +248,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
       contentMatch: { status: 'not_run', reason: 'No reference content document was supplied.' }
     },
     metadata: check(findingsFor(metadataCodes)),
-    robots: check(findingsFor(robotsCodes)),
+    robots: { ...check(findingsFor(robotsCodes.concat(['ROBOTS_ENVIRONMENT']))), environment: hostIsStaging ? 'staging' : 'production', pages: robotsEnvironment },
     pageLinks: { status: targets.length > 40 ? 'partial' : 'completed', totalDiscovered: targets.length, checked: linkChecks.length, unchecked: Math.max(0, targets.length - linkChecks.length), checks: linkChecks, classificationCounts: { dead: linkChecks.filter(x=>x.classification==='dead').length, blocked: linkChecks.filter(x=>x.classification==='blocked').length, unreachable: linkChecks.filter(x=>x.classification==='unreachable').length, serverError: linkChecks.filter(x=>x.classification==='server_error').length, reachable: linkChecks.filter(x=>x.classification==='reachable').length } },
     images: check(findingsFor(imageCodes)),
     accessibility: { status: 'not_run', reason: 'Requires a real browser and axe-core; static HTML checks are not represented as a WCAG pass.' },
@@ -267,7 +285,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
     linkAudit: { status: targets.length > 40 ? 'partial' : 'completed', pagesScanned: pages.length, pageLimit, totalDiscovered: targets.length, checked: linkChecks.length, unchecked: Math.max(0, targets.length - linkChecks.length), checks: linkChecks, issues: findingsFor(['FETCH_ERROR','DEAD_LINK','LINK_HTTP_ERROR','LINK_NOT_VERIFIABLE']) },
     pricingAudit: { status: 'not_run', reason: 'A pricing page and currency/region configuration are not set for this website.' },
     landingPage: { status: 'not_run', reason: 'No lp/ landing-page profile or form test configuration is set.' },
-    settingsApplied: { status: 'not_run', reason: 'Per-product glossary, restricted files, must-in assets, staging hosts and translation patterns are not yet configurable.' },
+    settingsApplied: { status: 'completed', mustInAssets: mustInResults, stagingHosts, environment: hostIsStaging ? 'staging' : 'production', restrictedFiles, translationPatterns, spellGlossaryEntries: glossary.length, ctaSelectors, note: 'Settings are stored per website. Restricted-file and glossary effects on browser-based checks remain pending.' },
     source: { crawler: 'SiteRadar static HTTP/HTML crawler', browserRendering: false, performanceProvider: 'not_configured' }
   }
   return { pages, issues, report }
