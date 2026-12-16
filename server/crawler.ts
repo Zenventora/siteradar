@@ -201,6 +201,8 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   const translationPatterns = listSetting('translationPatterns')
   const glossary = listSetting('spellGlossary')
   const ctaSelectors = listSetting('ctaSelectors')
+  const pricingPages = listSetting('pricingPages')
+  const pricingCurrency = typeof settings.pricingCurrency === 'string' ? settings.pricingCurrency.trim() : ''
   const hostIsStaging = stagingHosts.some(pattern => pattern.startsWith('*.') ? host.endsWith(pattern.slice(1)) : host === pattern) || /(^|[.-])(pre|stage|dev|test|uat|qa)([.-]|$)/i.test(host)
   const mustInResults = mustInAssets.map(pattern => ({ pattern, found: discoveredLinks.some(item => item.url.includes(pattern)) }))
   for (const item of mustInResults) if (!item.found) issues.push({ code: 'MUST_IN_ASSET_MISSING', title: 'Required website asset is missing', severity: 'WARNING', recommendation: 'Ensure this required asset is requested by the page and its URL pattern is correct: ' + item.pattern, url: origin })
@@ -258,6 +260,14 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   const metadataCodes = ['MISSING_TITLE','TITLE_LENGTH','MISSING_DESCRIPTION','DESCRIPTION_LENGTH','MISSING_CANONICAL','MULTIPLE_CANONICAL','TITLE_TAG_COUNT','MISSING_HTML_LANG','MISSING_OG_IMAGE','MISSING_OG_TYPE','MISSING_TWITTER_CARD','MULTIPLE_H1','MISSING_H1','MISSING_VIEWPORT','DUPLICATE_TITLE','INVALID_JSON_LD']
   const imageCodes = ['IMAGE_ALT']
   const robotsCodes = ['NOINDEX']
+  const pricingResults = pricingPages.map(pattern => {
+    const matchedPages = pageTexts.filter(page => page.url.includes(pattern))
+    const extracted = matchedPages.flatMap(page => {
+      const prices = page.text.match(/(?:₹|Rs\\.?|INR|USD|\\$|€|£)\\s?[\\d,]+(?:\\.\\d{1,2})?/g) || []
+      return prices.map(price => ({ url: page.url, price }))
+    })
+    return { pattern, matchedPages: matchedPages.length, extractedPrices: extracted }
+  })
   const contentComparison = contentDocument?.trim() ? (() => {
     const normalizeWords = (value: string) => value.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []
     const referenceWords = [...new Set(normalizeWords(contentDocument))]
@@ -315,7 +325,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
     liveAssets: { status: 'not_run', reason: 'Prepare-for-live destination comparison is not configured.' },
     prepareForLive: { status: 'not_run', items: [], reason: 'Asset extraction and pre/live host verification are not implemented yet.' },
     linkAudit: { status: targets.length > 40 ? 'partial' : 'completed', pagesScanned: pages.length, pageLimit, totalDiscovered: targets.length, checked: linkChecks.length, unchecked: Math.max(0, targets.length - linkChecks.length), checks: linkChecks, issues: findingsFor(['FETCH_ERROR','DEAD_LINK','LINK_HTTP_ERROR','LINK_NOT_VERIFIABLE']) },
-    pricingAudit: { status: 'not_run', reason: 'A pricing page and currency/region configuration are not set for this website.' },
+    pricingAudit: { status: pricingPages.length ? 'partial' : 'not_run', currency: pricingCurrency || null, pages: pricingResults, note: pricingPages.length ? 'Static page price extraction is enabled. Cross-region visitor simulation and authoritative store/API price comparison are not configured.' : 'Configure pricing page URL fragments in website settings to enable extraction.' },
     landingPage: { status: 'not_run', reason: 'No lp/ landing-page profile or form test configuration is set.' },
     settingsApplied: { status: 'completed', mustInAssets: mustInResults, stagingHosts, environment: hostIsStaging ? 'staging' : 'production', restrictedFiles, translationPatterns, spellGlossaryEntries: glossary.length, ctaSelectors, note: 'Settings are stored per website. Restricted-file and glossary effects on browser-based checks remain pending.' },
     source: { crawler: 'SiteRadar static HTTP/HTML crawler', browserRendering: false, performanceProvider: 'not_configured' }
