@@ -65,12 +65,12 @@ export default function App() {
     let scopeSiteId = siteId || selectedSite
     let result: Dashboard
     if (!scopeSiteId) {
-      const bootstrap = await api<Dashboard>('/dashboard')
-      scopeSiteId = bootstrap.sites[0]?.id || ''
+      const products = await api<Site[]>('/sites')
+      scopeSiteId = products[0]?.id || ''
       if (scopeSiteId) {
         setSelectedSite(scopeSiteId)
         result = await api<Dashboard>('/dashboard?siteId=' + encodeURIComponent(scopeSiteId))
-      } else result = bootstrap
+      } else result = await api<Dashboard>('/dashboard')
     } else {
       result = await api<Dashboard>('/dashboard?siteId=' + encodeURIComponent(scopeSiteId))
     }
