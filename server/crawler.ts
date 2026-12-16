@@ -111,6 +111,8 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   const pageRobots: Array<{url:string;metaRobots:string;xRobotsTag:string}> = []
   const pageTexts: Array<{url:string;text:string}> = []
   const discoveredLinks: Array<{ url: string; type: string; sourcePage: string; internal: boolean; label: string }> = []
+  const ctaChecks: Array<{url:string;selector:string;matches:number}> = []
+  const landingPageChecks: Array<{url:string;rules:Array<{rule:string;status:string;detail:string}>}> = []
   while (queue.length && pages.length < pageLimit) {
     const url = queue.shift()!
     const normalized = new URL(url); normalized.hash = ''; normalized.search = ''
@@ -123,6 +125,22 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
       if (!type.includes('text/html') && !type.includes('application/xhtml+xml')) continue
       const html = await readLimited(response, MAX_BYTES)
       const $ = cheerio.load(html)
+      const selectors = Array.isArray(settings.ctaSelectors) ? settings.ctaSelectors.filter((value): value is string => typeof value === 'string') : []
+      for (const selector of selectors) {
+        try { ctaChecks.push({ url: canonicalUrl, selector, matches: $(selector).length }) }
+        catch { ctaChecks.push({ url: canonicalUrl, selector, matches: 0 }) }
+      }
+      if (new URL(canonicalUrl).pathname.includes('/lp/')) {
+        const form = $('form').first()
+        const noindex = ($('meta[name="robots"]').attr('content') || '').toLowerCase().includes('noindex') || (response.headers.get('x-robots-tag') || '').toLowerCase().includes('noindex')
+        landingPageChecks.push({ url: canonicalUrl, rules: [
+          { rule: 'Robots noindex', status: noindex ? 'pass' : 'fail', detail: noindex ? 'Page is marked noindex.' : 'Landing page should be noindex.' },
+          { rule: 'Header stripped', status: $('header').length ? 'needs_attention' : 'pass', detail: $('header').length ? 'Header element exists; confirm it contains only the logo and CTA.' : 'No header element detected.' },
+          { rule: 'Footer stripped', status: $('footer').length ? 'needs_attention' : 'pass', detail: $('footer').length ? 'Footer element exists; confirm the landing-page footer requirements.' : 'No footer element detected.' },
+          { rule: 'In-page signup form', status: form.length ? 'pass' : 'fail', detail: form.length ? 'A form is present on the page.' : 'No in-page form detected.' },
+          { rule: 'Form essentials', status: form.find('input[type="email"]').length && form.find('input[type="password"]').length ? 'pass' : 'needs_attention', detail: 'Email and password fields are checked; phone, name, country, state and terms rules need a configured profile.' }
+        ] })
+      }
       const title = $('title').first().text().trim()
       pageTexts.push({ url: canonicalUrl, text: $('body').text().replace(/\s+/g, ' ').trim() })
       const description = ($('meta[name="description"]').attr('content') || '').trim()
@@ -300,7 +318,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
     codeQuality: { status: 'not_run', reason: 'Unused CSS/JavaScript and runtime deprecation analysis require browser instrumentation.' },
     codeIntel: { status: 'not_run', reason: 'Device-profile coverage and restricted-file ownership rules are not configured.' },
     privacyRegions: { status: 'not_run', reason: 'True geographic/IP testing and consent-banner checks are not configured.' },
-    signupCta: { status: 'not_run', reason: 'CTA selectors and click-through tests are not configured for this website.' },
+    signupCta: { status: ctaChecks.length ? 'partial' : 'not_run', checks: ctaChecks, note: ctaChecks.length ? 'Configured selectors are checked in static HTML. Clicking CTAs and verifying signup destinations requires a browser run.' : 'Add CSS selectors in website settings to detect expected signup CTAs.' },
     screenContent: { status: 'not_run', reason: 'OCR screenshot analysis requires browser screenshots and an OCR engine.' },
     deepChecks: {
       status: rootHeaders ? 'partial' : 'not_run',
@@ -326,7 +344,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
     prepareForLive: { status: 'not_run', items: [], reason: 'Asset extraction and pre/live host verification are not implemented yet.' },
     linkAudit: { status: targets.length > 40 ? 'partial' : 'completed', pagesScanned: pages.length, pageLimit, totalDiscovered: targets.length, checked: linkChecks.length, unchecked: Math.max(0, targets.length - linkChecks.length), checks: linkChecks, issues: findingsFor(['FETCH_ERROR','DEAD_LINK','LINK_HTTP_ERROR','LINK_NOT_VERIFIABLE']) },
     pricingAudit: { status: pricingPages.length ? 'partial' : 'not_run', currency: pricingCurrency || null, pages: pricingResults, note: pricingPages.length ? 'Static page price extraction is enabled. Cross-region visitor simulation and authoritative store/API price comparison are not configured.' : 'Configure pricing page URL fragments in website settings to enable extraction.' },
-    landingPage: { status: 'not_run', reason: 'No lp/ landing-page profile or form test configuration is set.' },
+    landingPage: { status: landingPageChecks.length ? 'partial' : 'not_applicable', pages: landingPageChecks, note: landingPageChecks.length ? 'Static lp/ checklist is evaluated. Form submission, EU consent default and host-specific rules still require browser-based validation.' : 'No /lp/ pages were found in this audit.' },
     settingsApplied: { status: 'completed', mustInAssets: mustInResults, stagingHosts, environment: hostIsStaging ? 'staging' : 'production', restrictedFiles, translationPatterns, spellGlossaryEntries: glossary.length, ctaSelectors, note: 'Settings are stored per website. Restricted-file and glossary effects on browser-based checks remain pending.' },
     source: { crawler: 'SiteRadar static HTTP/HTML crawler', browserRendering: false, performanceProvider: 'not_configured' }
   }
