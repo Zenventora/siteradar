@@ -146,7 +146,7 @@ export default function App() {
 
   useEffect(() => {
     if (section !== 'settings' || !selectedSite) return
-    void api<Record<string,string[]>>('/sites/' + selectedSite + '/settings').then(value => {
+    void api<{mustInAssets:string[];stagingHosts:string[];translationPatterns:string[];spellGlossary:string[];restrictedFiles:string[];ctaSelectors:string[];pricingPages:string[];pricingCurrency:string}>('/sites/' + selectedSite + '/settings').then(value => {
       setSiteSettings({
         mustInAssets: (value.mustInAssets || []).join('\n'),
         stagingHosts: (value.stagingHosts || []).join('\n'),
