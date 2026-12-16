@@ -151,6 +151,40 @@ app.get('/api/dashboard', async (req, res) => {
     res.json({ workspace: membership.workspace, selectedSiteId: requestedSiteId || null, sites, audits, issues, stats: { healthScore: latest?.score ?? -1, totalPages: pages, critical, warnings } })
   } catch (error) { sendError(res, error, 401) }
 })
+const auditSettingsSchema = z.object({
+  mustInAssets: z.array(z.string().trim().min(1).max(300)).max(100).default([]),
+  stagingHosts: z.array(z.string().trim().min(1).max(255)).max(100).default([]),
+  translationPatterns: z.array(z.string().trim().min(1).max(300)).max(100).default([]),
+  spellGlossary: z.array(z.string().trim().min(1).max(80)).max(500).default([]),
+  restrictedFiles: z.array(z.string().trim().min(1).max(500)).max(200).default([]),
+  ctaSelectors: z.array(z.string().trim().min(1).max(300)).max(30).default([])
+})
+const emptyAuditSettings = { mustInAssets: [], stagingHosts: [], translationPatterns: [], spellGlossary: [], restrictedFiles: [], ctaSelectors: [] }
+app.get('/api/sites/:id/settings', async (req, res) => {
+  try {
+    const user = await authFromRequest(req, res)
+    const membership = await requireWorkspace(user!.id)
+    if (!membership) return res.status(409).json({ message: 'Workspace not found.' })
+    const id = z.string().uuid().parse(req.params.id)
+    const site = await prisma.site.findFirst({ where: { id, workspaceId: membership.workspaceId }, select: { auditSettings: true } })
+    if (!site) return res.status(404).json({ message: 'Website not found in this workspace.' })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json(site.auditSettings || emptyAuditSettings)
+  } catch (error) { sendError(res, error, 401) }
+})
+app.put('/api/sites/:id/settings', async (req, res) => {
+  try {
+    const user = await authFromRequest(req, res)
+    const membership = await requireWorkspace(user!.id)
+    if (!membership) return res.status(409).json({ message: 'Workspace not found.' })
+    const id = z.string().uuid().parse(req.params.id)
+    const settings = auditSettingsSchema.parse(req.body)
+    const owned = await prisma.site.findFirst({ where: { id, workspaceId: membership.workspaceId }, select: { id: true } })
+    if (!owned) return res.status(404).json({ message: 'Website not found in this workspace.' })
+    await prisma.site.update({ where: { id }, data: { auditSettings: settings } })
+    res.json({ saved: true, settings })
+  } catch (error) { sendError(res, error) }
+})
 app.get('/api/sites', async (req, res) => {
   try { const user = await authFromRequest(req,res); const m = await requireWorkspace(user!.id); if (!m) return res.json([]); res.json(await prisma.site.findMany({ where: { workspaceId: m.workspaceId }, orderBy: { createdAt: 'asc' } })) } catch (e) { sendError(res,e,401) }
 })
@@ -176,10 +210,11 @@ app.post('/api/audits', async (req,res) => {
     res.status(202).json({auditId:run.id,status:run.status})
   } catch(e) { sendError(res,e) }
 })
-async function executeAudit(auditId:string, site:{id:string;url:string}, workspaceId:string, pageLimit:number) {
+async function executeAudit(auditId:string, site:{id:string;url:string;auditSettings?:unknown}, workspaceId:string, pageLimit:number) {
   try {
     await prisma.auditRun.update({where:{id:auditId},data:{status:'RUNNING'}})
-    const result = await crawlWebsite(site.url,pageLimit)
+    const settings = site.auditSettings && typeof site.auditSettings === 'object' && !Array.isArray(site.auditSettings) ? site.auditSettings as Record<string, unknown> : {}
+    const result = await crawlWebsite(site.url,pageLimit,settings)
     const pages = result.pages
     const uniqueIssues = new Map<string, typeof result.issues[number]>()
     for (const issue of result.issues) uniqueIssues.set(issue.code+'|'+issue.url,issue)
