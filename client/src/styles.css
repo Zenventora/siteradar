@@ -3,3 +3,21 @@
 @media(max-width:760px){.sidebar{transform:translateX(-100%);transition:transform .25s}.sidebar.open{transform:translateX(0)}.close-nav{display:block}.mobile-scrim{display:block;position:fixed;inset:0;border:0;background:#07172588;z-index:15}.main-area{margin-left:0}.mobile-menu{display:grid;place-items:center;color:#36536a}.topbar{height:62px;padding:0 17px;gap:12px}.crumb{flex:1}.top-actions{gap:8px}.secure-label,.top-actions>.icon-button,.user-menu>span:nth-child(2){display:none}.content{padding:26px 16px 50px}.page-heading{align-items:flex-start;flex-direction:column}.heading-actions{width:100%}.heading-actions select{flex:1}.metric-grid{gap:9px}.metric-card{padding:15px}.metric-card strong{font-size:21px}.site-grid{grid-template-columns:1fr}.onboarding-card{padding:32px 22px}.onboarding-top{margin-bottom:30px}.form-grid,.plan-picker{grid-template-columns:1fr}.issue-row{gap:8px;flex-wrap:wrap}.issue-title{min-width:65%}.issue-row select{width:auto;min-width:110px}.audit-row{gap:8px}.audit-main{min-width:100px}.status-pill{font-size:7px}.audit-score{width:24px}.page-heading h1{font-size:25px}}
 
 .site-schedule{display:flex;align-items:center;justify-content:space-between;margin-top:13px;padding-top:12px;border-top:1px solid #eff3f5;font-size:9px;color:#82929e}.site-schedule span{display:flex;align-items:center;gap:7px}.site-schedule i{width:7px;height:7px;border-radius:50%;background:#d0d9de}.site-schedule i.enabled{background:#24b58c}.site-schedule button{border:0;background:transparent;color:#178e82;font-size:9px;font-weight:800;padding:3px}
+
+
+.report-check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:4px 0}
+.report-check{border:1px solid #e8eef1;border-radius:12px;padding:14px 15px;min-width:0;background:#fff}
+.report-check>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.report-check b{font-size:12px;color:#20394e;text-transform:capitalize}
+.report-check small{display:block;margin-top:9px;color:#718497;font-size:11px;line-height:1.5}
+.status-pill.not-run{background:#eef2f5;color:#647586}
+.status-pill.partial{background:#fff4df;color:#94651e}
+.status-pill.pass{background:#e5f7ef;color:#1b8060}
+.status-pill.fail{background:#ffeded;color:#b74747}
+.report-pages{display:grid;gap:0}
+.report-page{display:grid;gap:5px;padding:14px 0;border-bottom:1px solid #edf1f3}
+.report-page:last-child{border-bottom:0}
+.report-page b{font-size:12px;color:#20394e}
+.report-page small{font-size:10px;color:#168f83;overflow-wrap:anywhere}
+.report-page span{font-size:10px;color:#75889a}
+@media(max-width:700px){.report-check-grid{grid-template-columns:1fr}}
