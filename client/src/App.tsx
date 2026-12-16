@@ -62,11 +62,19 @@ export default function App() {
   const [contentDocument, setContentDocument] = useState('')
 
   const loadDashboard = useCallback(async (siteId?: string) => {
-    const scopeSiteId = siteId || selectedSite
-    const query = scopeSiteId ? '?siteId=' + encodeURIComponent(scopeSiteId) : ''
-    const result = await api<Dashboard>('/dashboard' + query)
+    let scopeSiteId = siteId || selectedSite
+    let result: Dashboard
+    if (!scopeSiteId) {
+      const bootstrap = await api<Dashboard>('/dashboard')
+      scopeSiteId = bootstrap.sites[0]?.id || ''
+      if (scopeSiteId) {
+        setSelectedSite(scopeSiteId)
+        result = await api<Dashboard>('/dashboard?siteId=' + encodeURIComponent(scopeSiteId))
+      } else result = bootstrap
+    } else {
+      result = await api<Dashboard>('/dashboard?siteId=' + encodeURIComponent(scopeSiteId))
+    }
     setDashboard(result)
-    if (!siteId && !selectedSite && result.sites.length) setSelectedSite(result.sites[0].id)
     setView('dashboard')
   }, [selectedSite])
 
