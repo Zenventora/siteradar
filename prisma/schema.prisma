@@ -99,6 +99,7 @@ model AuditRun {
   status       AuditStatus @default(QUEUED)
   mode         AuditMode @default(LINK)
   targetUrl    String?
+  contentDocument String? @db.Text
   score        Int?
   pagesScanned Int @default(0)
   issuesCount  Int @default(0)
