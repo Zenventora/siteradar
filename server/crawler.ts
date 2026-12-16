@@ -124,7 +124,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
       const html = await readLimited(response, MAX_BYTES)
       const $ = cheerio.load(html)
       const title = $('title').first().text().trim()
-      pageTexts.push({ url: canonicalUrl, text: $('body').text().replace(/\\s+/g, ' ').trim() })
+      pageTexts.push({ url: canonicalUrl, text: $('body').text().replace(/\s+/g, ' ').trim() })
       const description = ($('meta[name="description"]').attr('content') || '').trim()
       const h1Count = $('h1').length
       const canonical = $('link[rel="canonical"]').attr('href') || ''
@@ -259,7 +259,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   const imageCodes = ['IMAGE_ALT']
   const robotsCodes = ['NOINDEX']
   const contentComparison = contentDocument?.trim() ? (() => {
-    const normalizeWords = (value: string) => value.toLowerCase().match(/[\\p{L}\\p{N}]{3,}/gu) || []
+    const normalizeWords = (value: string) => value.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []
     const referenceWords = [...new Set(normalizeWords(contentDocument))]
     const pageWords = new Set(normalizeWords(pageTexts.map(item=>item.text).join(' ')))
     const missing = referenceWords.filter(word=>!pageWords.has(word))
