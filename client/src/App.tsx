@@ -153,7 +153,8 @@ export default function App() {
         translationPatterns: (value.translationPatterns || []).join('\n'),
         spellGlossary: (value.spellGlossary || []).join('\n'),
         restrictedFiles: (value.restrictedFiles || []).join('\n'),
-        ctaSelectors: (value.ctaSelectors || []).join('\n'),\n        pricingPages: (value.pricingPages || []).join('\n'),\n        pricingCurrency: value.pricingCurrency || ''
+        ctaSelectors: (value.ctaSelectors || []).join('\n'),
+        pricingPages: (value.pricingPages || []).join('\n'),\n        pricingCurrency: value.pricingCurrency || ''
       })
     }).catch(error => setNotice(error instanceof Error ? error.message : 'Could not load website settings.'))
   }, [section, selectedSite])
@@ -166,7 +167,8 @@ export default function App() {
       await api('/sites/' + selectedSite + '/settings', { method: 'PUT', body: JSON.stringify({
         mustInAssets: toList(siteSettings.mustInAssets), stagingHosts: toList(siteSettings.stagingHosts),
         translationPatterns: toList(siteSettings.translationPatterns), spellGlossary: toList(siteSettings.spellGlossary),
-        restrictedFiles: toList(siteSettings.restrictedFiles), ctaSelectors: toList(siteSettings.ctaSelectors),\n        pricingPages: toList(siteSettings.pricingPages), pricingCurrency: siteSettings.pricingCurrency
+        restrictedFiles: toList(siteSettings.restrictedFiles), ctaSelectors: toList(siteSettings.ctaSelectors),
+        pricingPages: toList(siteSettings.pricingPages), pricingCurrency: siteSettings.pricingCurrency
       }) })
       setNotice('Website audit settings saved.')
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not save website settings.') }
