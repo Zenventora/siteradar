@@ -231,6 +231,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   const pricingPages = listSetting('pricingPages')
   const pricingCurrency = typeof settings.pricingCurrency === 'string' ? settings.pricingCurrency.trim() : ''
   const hostIsStaging = stagingHosts.some(pattern => pattern.startsWith('*.') ? host.endsWith(pattern.slice(1)) : host === pattern) || /(^|[.-])(pre|stage|dev|test|uat|qa)([.-]|$)/i.test(host)
+  if (hostIsStaging) for (let index = issues.length - 1; index >= 0; index--) if (issues[index].code === 'NOINDEX') issues.splice(index, 1)
   const mustInResults = mustInAssets.map(pattern => ({ pattern, found: discoveredLinks.some(item => item.url.includes(pattern)) }))
   for (const item of mustInResults) if (!item.found) issues.push({ code: 'MUST_IN_ASSET_MISSING', title: 'Required website asset is missing', severity: 'WARNING', recommendation: 'Ensure this required asset is requested by the page and its URL pattern is correct: ' + item.pattern, url: origin })
   const robotsEnvironment = pageRobots.map(item => {
