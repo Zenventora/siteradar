@@ -157,9 +157,11 @@ const auditSettingsSchema = z.object({
   translationPatterns: z.array(z.string().trim().min(1).max(300)).max(100).default([]),
   spellGlossary: z.array(z.string().trim().min(1).max(80)).max(500).default([]),
   restrictedFiles: z.array(z.string().trim().min(1).max(500)).max(200).default([]),
-  ctaSelectors: z.array(z.string().trim().min(1).max(300)).max(30).default([])
+  ctaSelectors: z.array(z.string().trim().min(1).max(300)).max(30).default([]),
+  pricingPages: z.array(z.string().trim().min(1).max(500)).max(30).default([]),
+  pricingCurrency: z.string().trim().max(8).default('')
 })
-const emptyAuditSettings = { mustInAssets: [], stagingHosts: [], translationPatterns: [], spellGlossary: [], restrictedFiles: [], ctaSelectors: [] }
+const emptyAuditSettings = { mustInAssets: [], stagingHosts: [], translationPatterns: [], spellGlossary: [], restrictedFiles: [], ctaSelectors: [], pricingPages: [], pricingCurrency: '' }
 app.get('/api/sites/:id/settings', async (req, res) => {
   try {
     const user = await authFromRequest(req, res)
