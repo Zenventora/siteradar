@@ -154,7 +154,8 @@ export default function App() {
         spellGlossary: (value.spellGlossary || []).join('\n'),
         restrictedFiles: (value.restrictedFiles || []).join('\n'),
         ctaSelectors: (value.ctaSelectors || []).join('\n'),
-        pricingPages: (value.pricingPages || []).join('\n'),\n        pricingCurrency: value.pricingCurrency || ''
+        pricingPages: (value.pricingPages || []).join('\n'),
+        pricingCurrency: value.pricingCurrency || ''
       })
     }).catch(error => setNotice(error instanceof Error ? error.message : 'Could not load website settings.'))
   }, [section, selectedSite])
