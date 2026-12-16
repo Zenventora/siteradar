@@ -44,6 +44,8 @@ export default function App() {
   const [view, setView] = useState<'loading' | 'onboarding' | 'dashboard' | 'error'>('loading')
   const [section, setSection] = useState<'overview' | 'sites' | 'audits' | 'issues' | 'settings' | 'report'>('overview')
   const [auditDetail, setAuditDetail] = useState<AuditDetail | null>(null)
+  const [siteSettings, setSiteSettings] = useState<Record<string,string>>({ mustInAssets: '', stagingHosts: '', translationPatterns: '', spellGlossary: '', restrictedFiles: '', ctaSelectors: '' })
+  const [settingsBusy, setSettingsBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -127,6 +129,34 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [view, selectedSite, loadDashboard])
 
+  useEffect(() => {
+    if (section !== 'settings' || !selectedSite) return
+    void api<Record<string,string[]>>('/sites/' + selectedSite + '/settings').then(value => {
+      setSiteSettings({
+        mustInAssets: (value.mustInAssets || []).join('\n'),
+        stagingHosts: (value.stagingHosts || []).join('\n'),
+        translationPatterns: (value.translationPatterns || []).join('\n'),
+        spellGlossary: (value.spellGlossary || []).join('\n'),
+        restrictedFiles: (value.restrictedFiles || []).join('\n'),
+        ctaSelectors: (value.ctaSelectors || []).join('\n')
+      })
+    }).catch(error => setNotice(error instanceof Error ? error.message : 'Could not load website settings.'))
+  }, [section, selectedSite])
+  const saveSiteSettings = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!selectedSite) return
+    setSettingsBusy(true)
+    const toList = (value: string) => value.split(/\r?\n|,/).map(item => item.trim()).filter(Boolean)
+    try {
+      await api('/sites/' + selectedSite + '/settings', { method: 'PUT', body: JSON.stringify({
+        mustInAssets: toList(siteSettings.mustInAssets), stagingHosts: toList(siteSettings.stagingHosts),
+        translationPatterns: toList(siteSettings.translationPatterns), spellGlossary: toList(siteSettings.spellGlossary),
+        restrictedFiles: toList(siteSettings.restrictedFiles), ctaSelectors: toList(siteSettings.ctaSelectors)
+      }) })
+      setNotice('Website audit settings saved.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not save website settings.') }
+    finally { setSettingsBusy(false) }
+  }
   const nav = [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }, { id: 'sites', label: 'Websites', icon: Globe2 }, { id: 'audits', label: 'Audit history', icon: ListChecks }, { id: 'issues', label: 'Issues', icon: AlertCircle }, { id: 'settings', label: 'Workspace settings', icon: Settings2 }] as const
   const currentSite = useMemo(() => dashboard?.sites.find(s => s.id === selectedSite) || dashboard?.sites[0], [dashboard, selectedSite])
 
