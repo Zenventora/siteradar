@@ -124,6 +124,14 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
       const description = ($('meta[name="description"]').attr('content') || '').trim()
       const h1Count = $('h1').length
       const canonical = $('link[rel="canonical"]').attr('href') || ''
+      const titleTagCount = $('title').length
+      const canonicalCount = $('link[rel="canonical"]').length
+      const language = $('html').attr('lang') || ''
+      const ogImage = $('meta[property="og:image"]').attr('content') || ''
+      const ogType = $('meta[property="og:type"]').attr('content') || ''
+      const twitterCard = $('meta[name="twitter:card"]').attr('content') || ''
+      const structuredDataCount = $('script[type="application/ld+json"]').length
+      const hreflangCount = $('link[rel="alternate"][hreflang]').length
       const robots = ($('meta[name="robots"]').attr('content') || '').toLowerCase()
       pageRobots.push({ url: canonicalUrl, metaRobots: robots, xRobotsTag: (response.headers.get('x-robots-tag') || '').toLowerCase() })
       const viewport = $('meta[name="viewport"]').attr('content')
@@ -158,6 +166,12 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
       const add = (code: string, name: string, severity: Finding['severity'], recommendation: string) => findings.push({ code, title: name, severity, recommendation, url: canonicalUrl })
       if (response.status >= 400) add('HTTP_ERROR', 'Page returns an HTTP error', 'CRITICAL', 'Fix the server response or redirect visitors to a valid page.')
       if (!title) add('MISSING_TITLE', 'Missing page title', 'CRITICAL', 'Add a unique, descriptive title that explains this page.')
+      if (titleTagCount !== 1) add('TITLE_TAG_COUNT', 'Page should contain exactly one title tag', 'WARNING', 'Keep exactly one non-empty title tag in the document head.')
+      if (canonicalCount > 1) add('MULTIPLE_CANONICAL', 'Multiple canonical tags', 'WARNING', 'Keep a single canonical URL to avoid conflicting indexing signals.')
+      if (!language) add('MISSING_HTML_LANG', 'HTML language is missing', 'WARNING', 'Add the correct lang attribute to the html element.')
+      if (!ogImage) add('MISSING_OG_IMAGE', 'Open Graph image is missing', 'INFO', 'Add an og:image for reliable social sharing previews.')
+      if (!ogType) add('MISSING_OG_TYPE', 'Open Graph type is missing', 'INFO', 'Add an appropriate og:type value.')
+      if (!twitterCard) add('MISSING_TWITTER_CARD', 'Twitter card type is missing', 'INFO', 'Add twitter:card metadata for social sharing.')
       else if (title.length < 15 || title.length > 60) add('TITLE_LENGTH', 'Title length needs attention', 'WARNING', 'Aim for a clear title of roughly 15–60 characters.')
       if (!description) add('MISSING_DESCRIPTION', 'Missing meta description', 'WARNING', 'Write a useful summary for search results and social previews.')
       else if (description.length < 70 || description.length > 170) add('DESCRIPTION_LENGTH', 'Meta description length needs attention', 'INFO', 'Keep the description concise and useful, around 70–170 characters.')
@@ -167,6 +181,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
       if (robots.includes('noindex')) add('NOINDEX', 'Page is blocked from indexing', 'WARNING', 'Confirm that this page should stay out of search results.')
       if (!viewport) add('MISSING_VIEWPORT', 'Missing mobile viewport', 'WARNING', 'Add a responsive viewport meta tag for mobile browsers.')
       if (imagesMissingAlt) add('IMAGE_ALT', 'Images missing alternative text', 'WARNING', String(imagesMissingAlt) + ' image(s) need useful alt text or an empty alt attribute if decorative.')
+      $('script[type="application/ld+json"]').each((_, el) => { try { JSON.parse($(el).text()) } catch { add('INVALID_JSON_LD', 'Structured data contains invalid JSON', 'WARNING', 'Fix the JSON-LD syntax so search engines can parse the structured data.') } })
       pages.push({ url: canonicalUrl, statusCode: response.status, title, description, h1Count, canonical, wordCount: $('body').text().trim().split(/\s+/).filter(Boolean).length, internalLinks: internalLinks.size, imagesMissingAlt, findings })
       issues.push(...findings)
       for (const link of internalLinks) if (queue.length + seen.size < pageLimit * 4) queue.push(link)
@@ -236,7 +251,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
     count: items.length,
     findings: items
   })
-  const metadataCodes = ['MISSING_TITLE','TITLE_LENGTH','MISSING_DESCRIPTION','DESCRIPTION_LENGTH','MISSING_CANONICAL','MULTIPLE_H1','MISSING_H1','MISSING_VIEWPORT','DUPLICATE_TITLE']
+  const metadataCodes = ['MISSING_TITLE','TITLE_LENGTH','MISSING_DESCRIPTION','DESCRIPTION_LENGTH','MISSING_CANONICAL','MULTIPLE_CANONICAL','TITLE_TAG_COUNT','MISSING_HTML_LANG','MISSING_OG_IMAGE','MISSING_OG_TYPE','MISSING_TWITTER_CARD','MULTIPLE_H1','MISSING_H1','MISSING_VIEWPORT','DUPLICATE_TITLE','INVALID_JSON_LD']
   const imageCodes = ['IMAGE_ALT']
   const robotsCodes = ['NOINDEX']
   const report: AuditReport = {
@@ -251,6 +266,8 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
     robots: { ...check(findingsFor(robotsCodes.concat(['ROBOTS_ENVIRONMENT']))), environment: hostIsStaging ? 'staging' : 'production', pages: robotsEnvironment },
     pageLinks: { status: targets.length > 40 ? 'partial' : 'completed', totalDiscovered: targets.length, checked: linkChecks.length, unchecked: Math.max(0, targets.length - linkChecks.length), checks: linkChecks, classificationCounts: { dead: linkChecks.filter(x=>x.classification==='dead').length, blocked: linkChecks.filter(x=>x.classification==='blocked').length, unreachable: linkChecks.filter(x=>x.classification==='unreachable').length, serverError: linkChecks.filter(x=>x.classification==='server_error').length, reachable: linkChecks.filter(x=>x.classification==='reachable').length } },
     images: check(findingsFor(imageCodes)),
+    mustInAssets: { status: mustInResults.every(item=>item.found) ? 'pass' : mustInResults.length ? 'fail' : 'not_configured', items: mustInResults },
+    aiInsights: { status: 'not_run', reason: 'No AI provider or model is configured. Findings are generated by deterministic checks only.' },
     accessibility: { status: 'not_run', reason: 'Requires a real browser and axe-core; static HTML checks are not represented as a WCAG pass.' },
     performance: { status: 'not_run', reason: 'Lighthouse/PageSpeed Insights is not configured. No estimated performance score is fabricated.' },
     performanceMobile: { status: 'not_run', reason: 'Mobile browser performance testing is not configured.' },
@@ -275,6 +292,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
     },
     seoDepth: {
       status: 'partial',
+      metadataSignals: { htmlLanguage: 'checked', openGraphImage: 'checked', openGraphType: 'checked', twitterCard: 'checked', structuredDataSyntax: 'checked', hreflangLinksDiscovered: 'not_yet_validated' },
       pages: pages.map(p => ({ url: p.url, title: p.title, description: p.description, canonical: p.canonical, h1Count: p.h1Count })),
       checks: ['title and description presence/length', 'canonical presence', 'H1 count', 'viewport presence', 'duplicate titles'],
       notChecked: ['hreflang reciprocity', 'JSON-LD schema validity', 'Open Graph image reachability', 'Markdown twins', 'sitemap membership']
