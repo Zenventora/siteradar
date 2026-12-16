@@ -37,6 +37,33 @@ npm run dev
 - Keep `DATABASE_URL` private to the server. Never expose database credentials or service-role secrets to the browser.
 - Production requires the shared Supabase PostgreSQL connection and private server environment variables. The code includes an in-process, database-backed audit queue and a scheduler scaffold. Scheduled audits are disabled for customer use: new sites default to manual-only, the schedule API rejects activation, and the scheduler runs only when `ENABLE_SCHEDULED_AUDITS=true` is explicitly configured. The Render Free web service may sleep when idle, so the first request after inactivity may take longer.
 
-## Current scope
+## Implemented in the SiteIQ parity branch
 
-The initial product foundation includes workspace onboarding, Free/Standard plan flow, account handoff, dashboard, site management, on-demand static-HTML crawl audits, audit history, page-level technical SEO checks and issue triage. It does not currently provide JavaScript rendering, Lighthouse/CrUX performance analysis, full accessibility or security scanning, recurring scheduled audits, email notifications, team invitations, PDF/CSV report exports or paid billing. These remain later phases.
+- Website-scoped dashboard, audit history and issue lists. The dashboard validates that the selected site belongs to the signed-in workspace before filtering.
+- Separate single-URL Page Audit and sitemap/site Link Audit run modes.
+- Persisted structured audit report JSON, report detail view, page-level results and findings.
+- Bounded same-origin crawling, sitemap discovery, robots.txt handling, internal/external link and media URL checks with dead / blocked / unreachable / server-error classifications.
+- Static metadata and SEO checks: title and description presence/length, canonical count, H1 count, HTML language, viewport, Open Graph and Twitter card tags, JSON-LD syntax, duplicate titles, image alt coverage.
+- Static security-header presence checks, staging-vs-production robots expectations, required asset patterns and configurable CTA selector detection.
+- Optional content-reference lexical coverage comparison and configured pricing-page price extraction.
+- Per-website settings for must-in assets, staging hosts, translation patterns, product glossary, restricted files, CTA selectors and pricing pages/currency.
+- Explicit not_run / partial statuses for browser-only checks; unavailable checks are not represented as passing.
+
+## Remaining feature parity before a full public release
+
+The current branch is a meaningful static-audit expansion, not a complete SiteIQ replacement. The following still need implementation and real tests:
+
+- Real browser execution: JavaScript-rendered pages, console capture, Playwright multi-device screenshots, visual regression, synchronized Live Preview frames and OCR.
+- Lighthouse / PageSpeed Insights / CrUX performance data and accurate network-throttled mobile runs.
+- WCAG 2.1/2.2 axe-core accessibility scanning, keyboard walkthrough and interactive-state testing.
+- True regional/IP privacy and consent-banner checks, cookie flags, CSP quality and deeper security testing.
+- Full external-link retry strategy, redirects with hop history, configurable crawl limits, sitemap/run history and delta comparison.
+- Spell-check dictionary with language detection, per-site glossary effects and OCR glossary.
+- Full pricing audit with region simulation and authoritative comparison source; current configured price extraction is static only.
+- Complete Prepare for Live asset manifest, pre/live HEAD verification, grouping and CSV export.
+- Landing-page form submission smoke tests, UTM/tracking integrity and EU opt-in state verification.
+- Settings management for all five lists is present, but some lists do not yet affect a browser-based check because browser checks are not implemented.
+- AI summaries, scheduled audits, notifications, analytics/events, team roles/invitations, API docs/help UI, shareable expiring reports and PDF/CSV exports.
+- Cross-run issue fingerprints, trends, root-cause grouping, release gate and CI integration.
+
+Do not call SiteRadar production-ready until the database is connected, migrations are applied, CI is green, Accounts handoff is tested end-to-end, two-account isolation tests pass, and the remaining browser-based release-critical checks have been either implemented or explicitly excluded from the launch scope.
