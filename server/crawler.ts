@@ -106,6 +106,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
   const seen = new Set<string>()
   const pages: PageResult[] = []
   const issues: Finding[] = []
+  const discoveredLinks: Array<{ url: string; type: string; sourcePage: string; internal: boolean; label: string }> = []
   while (queue.length && pages.length < pageLimit) {
     const url = queue.shift()!
     const normalized = new URL(url); normalized.hash = ''; normalized.search = ''
@@ -128,13 +129,28 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
       const internalLinks = new Set<string>()
       $('a[href]').each((_, el) => {
         try {
-          const link = new URL($(el).attr('href')!, canonicalUrl)
-          if (link.hostname === host && ['http:', 'https:'].includes(link.protocol) && !disallowed.some(path => link.pathname.startsWith(path))) {
+          const raw = $(el).attr('href')!
+          const link = new URL(raw, canonicalUrl)
+          if (!['http:', 'https:'].includes(link.protocol)) return
+          const internal = link.hostname === host
+          discoveredLinks.push({ url: link.toString(), type: 'link', sourcePage: canonicalUrl, internal, label: $(el).text().trim().slice(0, 120) })
+          if (internal && !disallowed.some(path => link.pathname.startsWith(path))) {
             link.hash = ''; link.search = ''
             const path = link.toString()
             if (!seen.has(path)) internalLinks.add(path)
           }
         } catch {}
+      })
+      $('img[src],img[data-src],img[data-srcset],video[src],video[poster],source[src],iframe[src]').each((_, el) => {
+        for (const attr of ['src','data-src','poster']) {
+          const raw = $(el).attr(attr)
+          if (!raw) continue
+          try {
+            const asset = new URL(raw, canonicalUrl)
+            if (!['http:', 'https:'].includes(asset.protocol)) continue
+            discoveredLinks.push({ url: asset.toString(), type: ['img'].includes(el.tagName) ? 'image' : el.tagName, sourcePage: canonicalUrl, internal: asset.hostname === host, label: $(el).attr('alt') || '' })
+          } catch {}
+        }
       })
       const findings: Finding[] = []
       const add = (code: string, name: string, severity: Finding['severity'], recommendation: string) => findings.push({ code, title: name, severity, recommendation, url: canonicalUrl })
@@ -157,13 +173,38 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
       issues.push({ code: 'FETCH_ERROR', title: 'Page could not be checked', severity: 'CRITICAL', recommendation: message, url: canonicalUrl })
     }
   }
+  const uniqueTargets = new Map<string, typeof discoveredLinks[number]>()
+  for (const item of discoveredLinks) if (!uniqueTargets.has(item.url)) uniqueTargets.set(item.url, item)
+  const targets = [...uniqueTargets.values()]
+  const linkChecks = await Promise.all(targets.slice(0, 40).map(async item => {
+    try {
+      const targetHost = new URL(item.url).hostname
+      const response = await safeGet(item.url, targetHost)
+      const status = response.status
+      await response.body?.cancel().catch(() => {})
+      let classification = 'reachable'
+      if (status === 404 || status === 410) classification = 'dead'
+      else if ([401,403,429,451,520,521,522,523,999].includes(status)) classification = 'blocked'
+      else if (status >= 500) classification = 'server_error'
+      else if (status >= 400) classification = 'http_error'
+      return { ...item, statusCode: status, classification }
+    } catch (error) {
+      return { ...item, statusCode: null, classification: 'unreachable', detail: error instanceof Error ? error.message : 'Request failed.' }
+    }
+  }))
+  for (const item of linkChecks) {
+    if (item.classification === 'dead' || item.classification === 'server_error' || item.classification === 'http_error') {
+      issues.push({ code: item.classification === 'dead' ? 'DEAD_LINK' : 'LINK_HTTP_ERROR', title: item.classification === 'dead' ? 'Broken link or asset' : 'Link returned an HTTP error', severity: item.internal ? 'CRITICAL' : 'WARNING', recommendation: item.classification === 'dead' ? 'Replace this URL or redirect it to a valid destination.' : 'Check whether this destination is temporarily unavailable or misconfigured.', url: item.url })
+    } else if (item.classification === 'blocked' || item.classification === 'unreachable') {
+      issues.push({ code: 'LINK_NOT_VERIFIABLE', title: 'Link could not be verified automatically', severity: 'INFO', recommendation: 'The destination may block automated requests. Verify it manually before release.', url: item.url })
+    }
+  }
   const titleCounts = new Map<string, number>()
   for (const page of pages) if (page.title) titleCounts.set(page.title.toLowerCase(), (titleCounts.get(page.title.toLowerCase()) || 0) + 1)
   for (const page of pages) if (page.title && (titleCounts.get(page.title.toLowerCase()) || 0) > 1) {
     issues.push({ code: 'DUPLICATE_TITLE', title: 'Duplicate page title', severity: 'WARNING', recommendation: 'Give this page a distinct title that reflects its own content.', url: page.url })
   }
   const rootResponse = await safeGet(origin + '/', host).catch(() => null)
-  const rootHtml = pages[0] ? null : null
   const rootHeaders = rootResponse?.headers
   const allFindings = issues
   const criticalCount = allFindings.filter(x => x.severity === 'CRITICAL').length
@@ -190,7 +231,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
     },
     metadata: check(findingsFor(metadataCodes)),
     robots: check(findingsFor(robotsCodes)),
-    pageLinks: { status: 'partial', pages: pages.map(p => ({ url: p.url, internalLinksDiscovered: p.internalLinks })), note: 'Internal links are discovered for crawling. Per-link HTTP verification and redirect classification are not yet enabled.' },
+    pageLinks: { status: targets.length > 40 ? 'partial' : 'completed', totalDiscovered: targets.length, checked: linkChecks.length, unchecked: Math.max(0, targets.length - linkChecks.length), checks: linkChecks, classificationCounts: { dead: linkChecks.filter(x=>x.classification==='dead').length, blocked: linkChecks.filter(x=>x.classification==='blocked').length, unreachable: linkChecks.filter(x=>x.classification==='unreachable').length, serverError: linkChecks.filter(x=>x.classification==='server_error').length, reachable: linkChecks.filter(x=>x.classification==='reachable').length } },
     images: check(findingsFor(imageCodes)),
     accessibility: { status: 'not_run', reason: 'Requires a real browser and axe-core; static HTML checks are not represented as a WCAG pass.' },
     performance: { status: 'not_run', reason: 'Lighthouse/PageSpeed Insights is not configured. No estimated performance score is fabricated.' },
@@ -223,7 +264,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number): Promise<
     thirdParty: { status: 'not_run', reason: 'Network request attribution requires browser instrumentation.' },
     liveAssets: { status: 'not_run', reason: 'Prepare-for-live destination comparison is not configured.' },
     prepareForLive: { status: 'not_run', items: [], reason: 'Asset extraction and pre/live host verification are not implemented yet.' },
-    linkAudit: { status: 'partial', pagesScanned: pages.length, pageLimit, issues: findingsFor(['FETCH_ERROR']), note: 'Sitemap discovery and same-origin crawling are enabled; external URL verification, media inventory and link-run history are pending.' },
+    linkAudit: { status: targets.length > 40 ? 'partial' : 'completed', pagesScanned: pages.length, pageLimit, totalDiscovered: targets.length, checked: linkChecks.length, unchecked: Math.max(0, targets.length - linkChecks.length), checks: linkChecks, issues: findingsFor(['FETCH_ERROR','DEAD_LINK','LINK_HTTP_ERROR','LINK_NOT_VERIFIABLE']) },
     pricingAudit: { status: 'not_run', reason: 'A pricing page and currency/region configuration are not set for this website.' },
     landingPage: { status: 'not_run', reason: 'No lp/ landing-page profile or form test configuration is set.' },
     settingsApplied: { status: 'not_run', reason: 'Per-product glossary, restricted files, must-in assets, staging hosts and translation patterns are not yet configurable.' },
