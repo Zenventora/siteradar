@@ -60,12 +60,14 @@ async function readLimited(response: Response, maxBytes: number) {
 export type Finding = { code: string; title: string; severity: 'CRITICAL' | 'WARNING' | 'INFO'; recommendation: string; url: string }
 export type PageResult = { url: string; statusCode: number; title: string; description: string; h1Count: number; canonical: string; wordCount: number; internalLinks: number; imagesMissingAlt: number; findings: Finding[] }\nexport type AuditReport = Record<string, unknown> & { summary: { qualityScore: number; releaseBlockers: number; warnings: number; passed: number; notRun: number; pagesScanned: number } }
 
-export async function crawlWebsite(siteUrl: string, pageLimit: number, settings: Record<string, unknown> = {}): Promise<{ pages: PageResult[]; issues: Finding[]; report: AuditReport }> {
+export async function crawlWebsite(siteUrl: string, pageLimit: number, settings: Record<string, unknown> = {}, startUrl?: string): Promise<{ pages: PageResult[]; issues: Finding[]; report: AuditReport }> {
   const root = new URL(siteUrl)
   await assertPublicHost(root.hostname)
   const origin = root.origin
   const host = root.hostname
-  const queue = [new URL('/', origin).toString()]
+  const requestedStart = startUrl ? new URL(startUrl) : new URL('/', origin)
+  if (requestedStart.origin !== origin) throw new Error('Page Audit URL must belong to the selected website.')
+  const queue = [requestedStart.toString()]
   const disallowed: string[] = []
   const sitemapUrls: string[] = []
   try {
@@ -256,6 +258,7 @@ export async function crawlWebsite(siteUrl: string, pageLimit: number, settings:
   const robotsCodes = ['NOINDEX']
   const report: AuditReport = {
     summary: { qualityScore, releaseBlockers: criticalCount, warnings: warningCount, passed: passedCount, notRun: 8, pagesScanned: pages.length },
+    pageAudit: { status: startUrl ? 'completed' : 'not_applicable', targetUrl: startUrl || null },
     overview: { qualityScore, releaseBlockers: criticalCount, warnings: warningCount, passed: passedCount, explanation: 'The quality score uses checks SiteRadar actually ran. Browser-only and external-service checks are clearly marked Not run; they are never treated as passing.' },
     content: {
       spellCheck: { status: 'not_run', reason: 'A language-aware dictionary and product glossary are not configured yet; no spelling pass is claimed.' },
