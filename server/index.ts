@@ -28,7 +28,7 @@ async function verifyAccessToken(token: string): Promise<CommonUser> {
   const response = await fetch(COMMON_URL + '/auth/v1/user', { headers: { apikey: COMMON_KEY, Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(10000) })
   if (!response.ok) throw new Error('Your ZenVentora session has expired. Please sign in again.')
   const user = await response.json() as CommonUser
-  if (!user.id || !user.email || (!user.email_confirmed_at && !user.confirmed_at && user.user_metadata?.email_verified !== true)) throw new Error('Verify your ZenVentora email before using SiteRadar.')
+  if (!user.id || !user.email || (!user.email_confirmed_at && !user.confirmed_at)) throw new Error('Verify your ZenVentora email before using SiteRadar.')
   return user
 }
 async function refreshSession(refreshToken: string) {
