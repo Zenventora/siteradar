@@ -80,7 +80,7 @@ app.post('/api/auth/common/session', async (req, res) => {
       'https://siteradar.zenventora.in',
       ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:4000', 'http://localhost:5173'])
     ])
-    if (requestOrigin && !trustedOrigins.has(requestOrigin)) {
+    if (!requestOrigin || !trustedOrigins.has(requestOrigin)) {
       return res.status(403).json({ message: 'This account handoff origin is not trusted.' })
     }
     const accessToken = String(req.body?.accessToken || '')
