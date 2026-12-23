@@ -1,9 +1,9 @@
 name: SiteRadar CI
 on:
   push:
-    branches: ["main", "feat/siteradar-product-foundation", "feat/siteradar-siteiq-audit-suite", "feat/siteradar-product-website"]
+    branches: ["main", "feat/siteradar-product-foundation", "feat/siteradar-siteiq-audit-suite", "feat/siteradar-product-website", "feat/siteradar-common-accounts-sync"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "feat/siteradar-product-website"]
 jobs:
   build:
     runs-on: ubuntu-latest

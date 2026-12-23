@@ -71,6 +71,18 @@ const sendError = (res: express.Response, error: unknown, status = 400) => res.s
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'siteradar', version: '1.0.0' }))
 app.post('/api/auth/common/session', async (req, res) => {
   try {
+    // Common Accounts uses a top-level form POST for existing-user sign-in;
+    // the SiteRadar client uses a same-origin fetch for the signup handoff.
+    // Reject cross-site session planting while allowing both trusted entry points.
+    const requestOrigin = req.get('origin')
+    const trustedOrigins = new Set([
+      'https://accounts.zenventora.in',
+      'https://siteradar.zenventora.in',
+      ...(process.env.NODE_ENV === 'production' ? [] : ['http://localhost:4000', 'http://localhost:5173'])
+    ])
+    if (!requestOrigin || !trustedOrigins.has(requestOrigin)) {
+      return res.status(403).json({ message: 'This account handoff origin is not trusted.' })
+    }
     const accessToken = String(req.body?.accessToken || '')
     const refreshToken = String(req.body?.refreshToken || '')
     if (!accessToken || !refreshToken || accessToken.length > 12000 || refreshToken.length > 2048) return res.status(400).json({ message: 'A complete ZenVentora account session is required.' })

@@ -67,3 +67,41 @@ The current branch is a meaningful static-audit expansion, not a complete SiteIQ
 - Cross-run issue fingerprints, trends, root-cause grouping, release gate and CI integration.
 
 Do not call SiteRadar production-ready until the database is connected, migrations are applied, CI is green, Accounts handoff is tested end-to-end, two-account isolation tests pass, and the remaining browser-based release-critical checks have been either implemented or explicitly excluded from the launch scope.
+
+## ZenVentora Common Accounts handoff
+
+SiteRadar does not create or store a separate password. Authentication is owned by
+`accounts.zenventora.in` and the product accepts only a verified Common Accounts
+session.
+
+- **New account / product signup:** Common Accounts returns a one-time session
+  handoff in the redirect fragment. SiteRadar removes the fragment from browser
+  history and exchanges the access and refresh tokens at
+  `POST /api/auth/common/session`.
+- **Existing account / sign-in:** Common Accounts submits a top-level form POST to
+  the same endpoint. SiteRadar validates the session and sets product-owned,
+  HttpOnly cookies before redirecting to the dashboard.
+- **Session refresh:** SiteRadar refreshes the Common Accounts refresh token on
+  the server and rotates its product cookies. The browser never reads these
+  tokens.
+- **Sign out:** SiteRadar clears its product cookies and asks Common Accounts to
+  revoke the global session. The user is then returned to the ZenVentora site.
+- **Identity boundary:** the Common Accounts user ID is the stable identity key.
+  Workspace, website, audit, and issue records remain in the isolated
+  `siteradar` database schema and are scoped by workspace membership.
+
+The session-exchange endpoint accepts requests from the Common Accounts origin
+and the SiteRadar product origin only (plus local development origins outside
+production). Do not add wildcard origins or expose Common Accounts tokens to
+client-side storage.
+
+Required Render configuration:
+- `COMMON_SUPABASE_URL`: the Common Accounts Supabase project URL.
+- `COMMON_SUPABASE_PUBLISHABLE_KEY`: the matching publishable key.
+- `DATABASE_URL`: the PostgreSQL connection string with the `siteradar` schema
+  selected.
+
+Before release, verify both entry paths (new signup and existing-user sign-in),
+expired-session refresh, global logout, and workspace isolation using two
+different Common Accounts identities. A successful build alone is not an
+end-to-end authentication sign-off.
